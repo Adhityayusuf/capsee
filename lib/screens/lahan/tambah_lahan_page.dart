@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:showcaseview/showcaseview.dart';
 
 import '../../core/app_text.dart';
 import '../../core/app_theme.dart';
 import '../../models/land_data.dart';
 import '../../services/services.dart';
 import '../../widgets/popup_notifikasi.dart';
+import '../../widgets/feature_tour.dart';
 import '../../widgets/ui_kit.dart';
 
 class TambahLahanPage extends StatefulWidget {
@@ -21,6 +23,11 @@ class TambahLahanPage extends StatefulWidget {
 }
 
 class _TambahLahanPageState extends State<TambahLahanPage> {
+  final GlobalKey _identityTourKey = GlobalKey();
+  final GlobalKey _scheduleTourKey = GlobalKey();
+  final GlobalKey _saveTourKey = GlobalKey();
+  bool _tourScheduled = false;
+
   bool get _isEdit => widget.initial != null || widget.idLahan != null;
 
   // Controller input
@@ -61,6 +68,7 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
   @override
   void initState() {
     super.initState();
+    FeatureTour.register();
     final initial = widget.initial;
     _namaLahanController = TextEditingController(text: initial?.name ?? '');
     _provManualController = TextEditingController(
@@ -82,6 +90,14 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
     );
     _selectedAgeMonth = (initial?.plantAgeMonths ?? 3).clamp(1, 5).toInt();
     _loadProvinsi();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || _tourScheduled) return;
+      _tourScheduled = true;
+      await FeatureTour.start(
+        pageKey: 'tambah_lahan',
+        keys: [_identityTourKey, _scheduleTourKey, _saveTourKey],
+      );
+    });
   }
 
   /// Data lama tersimpan sebagai kode (jabar/kbb/...) → tampilkan nama lengkap.
@@ -139,12 +155,13 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
       // Cocokkan nilai awal (mode edit) ke daftar lengkap.
       final awal = _legacyName(widget.initial?.province);
       final cocok = _cariNama(list, awal);
-      if (cocok != null)
+      if (cocok != null) {
         await _pilihProvinsi(
           cocok,
           awalKota: _legacyName(widget.initial?.city),
           awalKec: _legacyName(widget.initial?.district),
         );
+      }
     } catch (e) {
       // API gagal (offline) → jatuh ke input manual agar user tidak buntu.
       if (!mounted) return;
@@ -527,60 +544,66 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
         child: Column(
           children: [
             // Banner Kalibrasi Presisi ML
-            CapseeCard(
-              child: Column(
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: p.accentSoft,
-                          borderRadius: BorderRadius.circular(
-                            AppSpace.radiusTile,
+            Showcase(
+              key: _identityTourKey,
+              title: 'Identitas lahan',
+              description:
+                  'Isi nama dan lokasi lahan agar data kebun dapat dipantau dengan benar.',
+              child: CapseeCard(
+                child: Column(
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: p.accentSoft,
+                            borderRadius: BorderRadius.circular(
+                              AppSpace.radiusTile,
+                            ),
+                          ),
+                          child: Icon(Icons.eco, color: p.accent, size: 26),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Kalibrasi Presisi ML',
+                                style: AppText.title(context),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Lengkapi parameter kebun untuk kalibrasi algoritma pemantauan tanaman cabai Anda secara akurat.',
+                                style: AppText.bodySm(context),
+                              ),
+                            ],
                           ),
                         ),
-                        child: Icon(Icons.eco, color: p.accent, size: 26),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Kalibrasi Presisi ML',
-                              style: AppText.title(context),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Lengkapi parameter kebun untuk kalibrasi algoritma pemantauan tanaman cabai Anda secara akurat.',
-                              style: AppText.bodySm(context),
-                            ),
-                          ],
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    const Divider(height: 1, thickness: 0.8),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Icon(Icons.auto_awesome, color: p.accent, size: 18),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'Akurasi deteksi patogen meningkat hingga 94.8%',
+                            style: AppText.bodySm(
+                              context,
+                              color: p.accent,
+                            ).copyWith(fontWeight: FontWeight.w600),
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  const Divider(height: 1, thickness: 0.8),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Icon(Icons.auto_awesome, color: p.accent, size: 18),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          'Akurasi deteksi patogen meningkat hingga 94.8%',
-                          style: AppText.bodySm(
-                            context,
-                            color: p.accent,
-                          ).copyWith(fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 20),
@@ -820,9 +843,15 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                _buildFieldLabel(
-                  icon: Icons.water_drop_outlined,
-                  label: 'Tanggal Terakhir Siram (opsional)',
+                Showcase(
+                  key: _scheduleTourKey,
+                  title: 'Jadwal perawatan',
+                  description:
+                      'Atur tanggal terakhir dan interval penyiraman serta pemupukan lahan.',
+                  child: _buildFieldLabel(
+                    icon: Icons.water_drop_outlined,
+                    label: 'Tanggal Terakhir Siram (opsional)',
+                  ),
                 ),
                 const SizedBox(height: 8),
                 _buildDatePicker(
@@ -880,33 +909,39 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
             const SizedBox(height: 24),
 
             // Tombol Aksi
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: ElevatedButton.icon(
-                onPressed: _isLoading ? null : _simpanData,
-                icon: _isLoading
-                    ? SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          color: p.onPrimary,
-                          strokeWidth: 2,
-                        ),
-                      )
-                    : Icon(Icons.task_alt, color: p.onPrimary),
-                label: Text(
-                  _isLoading
-                      ? 'Menyimpan...'
-                      : (_isEdit ? 'Simpan Perubahan' : 'Simpan Data Lahan'),
-                  style: AppText.title(context, color: p.onPrimary),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: p.primary,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppSpace.radiusTile),
+            Showcase(
+              key: _saveTourKey,
+              title: 'Simpan data lahan',
+              description:
+                  'Setelah semua data lengkap, tekan tombol ini untuk menyimpan lahan.',
+              child: SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: ElevatedButton.icon(
+                  onPressed: _isLoading ? null : _simpanData,
+                  icon: _isLoading
+                      ? SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            color: p.onPrimary,
+                            strokeWidth: 2,
+                          ),
+                        )
+                      : Icon(Icons.task_alt, color: p.onPrimary),
+                  label: Text(
+                    _isLoading
+                        ? 'Menyimpan...'
+                        : (_isEdit ? 'Simpan Perubahan' : 'Simpan Data Lahan'),
+                    style: AppText.title(context, color: p.onPrimary),
                   ),
-                  elevation: 2,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: p.primary,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppSpace.radiusTile),
+                    ),
+                    elevation: 2,
+                  ),
                 ),
               ),
             ),

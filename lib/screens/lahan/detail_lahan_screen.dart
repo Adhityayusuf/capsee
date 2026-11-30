@@ -1,24 +1,44 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:image/image.dart' as img_lib;
 import 'package:image_picker/image_picker.dart';
+import 'package:showcaseview/showcaseview.dart';
 
 import '../../core/app_text.dart';
 import '../../core/app_theme.dart';
+import '../../core/ml/chili_object_validator.dart';
+import '../../core/ml/fruit_detector.dart';
+import '../../core/ml/image_quality_validator.dart';
+import '../../core/ml/leaf_classifier.dart';
 import '../../models/activity_log.dart';
 import '../../models/land_data.dart';
 import '../../widgets/land_card.dart';
+import '../scan/scan_buah_result_screen.dart';
+import '../scan/scan_daun_result_screen.dart';
+import '../scan/scan_validasi_gagal_screen.dart';
 import '../scan/treatment_recommendation_screen.dart';
 import 'tab_jadwal.dart';
 import 'tambah_lahan_page.dart';
 import '../../services/services.dart';
 import '../../widgets/popup_notifikasi.dart';
 import '../../widgets/ui_kit.dart';
+import '../../widgets/in_app_scan_camera.dart';
+import '../../widgets/feature_tour.dart';
 
 class LandDetailScreen extends StatefulWidget {
   final LandData land;
   final int initialTab;
+  final VoidCallback? onBack;
+  final Future<void> Function()? onScanSaved;
 
-  const LandDetailScreen({super.key, required this.land, this.initialTab = 2});
+  const LandDetailScreen({
+    super.key,
+    required this.land,
+    this.initialTab = 2,
+    this.onBack,
+    this.onScanSaved,
+  });
 
   @override
   State<LandDetailScreen> createState() => _LandDetailScreenState();
@@ -32,32 +52,53 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
   late LandData _land = widget.land;
 
   // State alur scan.
-  int _imageSource = 0;
-  bool _isPickingImage = false;
   bool _isAnalyzing = false;
+  bool _cameraOpen = false;
+  bool _bagianLocked = false;
   XFile? _selectedImage;
   Uint8List? _selectedImageBytes;
-  String _bagianTanaman = 'daun';
+  String _bagianTanaman = 'buah';
+  String? _hasilStatusModel;
+  String? _hasilLabelModel;
+  double? _hasilSkorModel;
   String _selectedPetak = 'A';
   final TextEditingController _catatanController = TextEditingController();
   final PageController _bagianController = PageController(
+    initialPage: 1,
     viewportFraction: 0.88,
   );
   Map<String, dynamic>? _scanResult;
   Map<String, String>? _scanKeterangan;
-  final ImagePicker _picker = ImagePicker();
 
-  // ── State cuaca BMKG ──
+  // ── State cuaca ──
   Map<String, dynamic>? _cuaca; // prakiraan[0]
   bool _cuacaLoading = true;
   bool _cuacaError = false;
   String _cuacaErrorMsg = '';
+  final GlobalKey _editLandTourKey = GlobalKey();
+  final GlobalKey _detailTabsTourKey = GlobalKey();
+  bool _detailTourScheduled = false;
 
   @override
   void initState() {
     super.initState();
+    FeatureTour.register();
     _tabIndex = widget.initialTab.clamp(0, 2).toInt();
+    _cameraOpen = _tabIndex == 0;
     _loadCuaca();
+    _scheduleDetailTour();
+  }
+
+  void _scheduleDetailTour() {
+    if (_detailTourScheduled) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      _detailTourScheduled = true;
+      await FeatureTour.start(
+        pageKey: 'detail_lahan',
+        keys: [_editLandTourKey, _detailTabsTourKey],
+      );
+    });
   }
 
   @override
@@ -94,7 +135,7 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
               : null;
           _cuacaLoading = false;
           _cuacaError = _cuaca == null;
-          if (_cuacaError) _cuacaErrorMsg = 'Data BMKG kosong.';
+          if (_cuacaError) _cuacaErrorMsg = 'Data cuaca kosong.';
         });
       }
     } catch (e) {
@@ -222,53 +263,75 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
     showErrorPopup(context, message);
   }
 
-  Future<void> _pickScanImage({int? sourceIndex}) async {
-    // WAJIB ada lahan dulu. Jangan buka kamera/upload kalau id kosong.
-    final idLahan = (widget.land.id ?? '').trim();
+  void _openScanCamera() {
+    final idLahan = (_land.id ?? '').trim();
     if (idLahan.isEmpty) {
       _showError(
         'Pilih/buka lahan dulu sebelum scan agar foto tidak terbuang.',
       );
       return;
     }
-    if (_isPickingImage || _isAnalyzing) return;
-
-    final selectedSource = sourceIndex ?? _imageSource;
-    final source = selectedSource == 0
-        ? ImageSource.camera
-        : ImageSource.gallery;
+    if (_isAnalyzing) return;
     setState(() {
-      _imageSource = selectedSource;
-      _isPickingImage = true;
+      _cameraOpen = true;
+      _bagianLocked = false;
     });
+  }
+
+  void _handleCapture(ScanCapture capture) {
+    setState(() {
+      _selectedImage = capture.file;
+      _selectedImageBytes = capture.bytes;
+      _bagianTanaman = capture.bagianTanaman;
+      _bagianLocked = true;
+      _cameraOpen = false;
+      _scanResult = null;
+      _scanKeterangan = null;
+      _hasilStatusModel = null;
+      _hasilLabelModel = null;
+      _hasilSkorModel = null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _bagianController.jumpToPage(_bagianTanaman == 'daun' ? 0 : 1);
+    });
+  }
+
+  void _closeScanCamera() {
+    if (mounted) setState(() => _cameraOpen = false);
+  }
+
+  Future<bool> _simpanHasilScan() async {
+    final idLahan = (_land.id ?? '').trim();
+    final image = _selectedImage;
+    if (idLahan.isEmpty || image == null) {
+      if (mounted) {
+        await showErrorPopup(
+          context,
+          'Lahan dan gambar scan harus tersedia sebelum disimpan.',
+        );
+      }
+      return false;
+    }
+
     try {
-      final pickedFile = await _picker.pickImage(source: source);
-      if (pickedFile == null) return;
-      final imageBytes = await pickedFile.readAsBytes();
-      if (!mounted) return;
-      setState(() {
-        _selectedImage = pickedFile;
-        _selectedImageBytes = imageBytes;
-        _scanResult = null;
-        _scanKeterangan = null;
-      });
-    } on PlatformException catch (e) {
-      if (!mounted) return;
-      final message = switch (e.code) {
-        'camera_access_denied' =>
-          'Akses kamera ditolak. Izinkan Capsee menggunakan kamera di pengaturan perangkat.',
-        'photo_access_denied' || 'photo_access_denied_limited' =>
-          'Akses galeri ditolak. Izinkan Capsee mengakses foto di pengaturan perangkat.',
-        _ =>
-          e.message ??
-              'Fitur kamera atau galeri tidak tersedia di perangkat ini.',
-      };
-      _showError(message);
+      await uploadScan(
+        file: image,
+        idLahan: idLahan,
+        bagianTanaman: _bagianTanaman,
+        statusHasil: _hasilStatusModel,
+        labelHasil: _hasilLabelModel,
+        skorKeyakinan: _hasilSkorModel,
+      );
+      return true;
     } catch (e) {
-      if (!mounted) return;
-      _showError('Gagal membuka gambar: ${pesanError(e)}');
-    } finally {
-      if (mounted) setState(() => _isPickingImage = false);
+      if (mounted) {
+        await showErrorPopup(
+          context,
+          'Hasil scan gagal disimpan.\n${pesanError(e)}',
+        );
+      }
+      return false;
     }
   }
 
@@ -287,31 +350,193 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
     }
 
     final bagian = _bagianTanaman;
-    final petak = _selectedPetak;
-    final catatan = _catatanController.text.trim();
+    final bytes = _selectedImageBytes;
+    if (bytes == null) {
+      _showError('Gagal membaca file gambar.');
+      return;
+    }
+
     setState(() => _isAnalyzing = true);
 
     try {
-      final result = await uploadScan(
-        file: image,
-        idLahan: idLahan,
-        bagianTanaman: bagian,
-      );
+      // ── 1. Validasi kualitas gambar ──────────────────────────────────────
+      final qualityValidator = const ImageQualityValidator();
+      final qualityResult = await qualityValidator.validate(bytes);
+      if (!qualityResult.isValid) {
+        if (!mounted) return;
+        setState(() => _isAnalyzing = false);
+        await Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => ScanValidasiGagalScreen(
+              kind: ScanProblemKind.imageTechnical,
+              customMessage: qualityResult.reason,
+              onAmbilUlang: _openScanCamera,
+              onPilihLain: () => _pickFromGallery(),
+            ),
+          ),
+        );
+        return;
+      }
 
-      if (!mounted) return;
-      setState(() {
-        _scanResult = result;
-        _scanKeterangan = {
-          'bagian': bagian,
-          'petak': petak,
-          'catatan': catatan,
-        };
-        _isAnalyzing = false;
-      });
+      // ── 2. Validasi objek cabai (stub – siap diintegrasikan) ─────────────
+      final chiValidator = const ChiliObjectValidator();
+      final chiResult = await chiValidator.validate(bytes, bagian);
+      if (!chiResult.isValid) {
+        if (!mounted) return;
+        setState(() => _isAnalyzing = false);
+        await Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => ScanValidasiGagalScreen(
+              kind: bagian == 'daun'
+                  ? ScanProblemKind.invalidLeaf
+                  : ScanProblemKind.invalidFruit,
+              customMessage: chiResult.reason,
+              onAmbilUlang: _openScanCamera,
+              onPilihLain: () => _pickFromGallery(),
+            ),
+          ),
+        );
+        return;
+      }
+
+      // ── 3a. Inferensi model daun (MobileNetV2) ──────────────────────────
+      if (bagian == 'daun') {
+        final classifier = LeafClassifier();
+        final leafResult = await classifier.classify(bytes);
+        if (!mounted) return;
+        setState(() {
+          _isAnalyzing = false;
+          _hasilStatusModel = leafResult.isHealthy ? 'sehat' : 'tidak_sehat';
+          _hasilLabelModel = leafResult.className;
+          _hasilSkorModel = leafResult.confidencePercent;
+        });
+
+        final saved = await Navigator.of(context).push<bool>(
+          MaterialPageRoute(
+            builder: (_) => ScanDaunResultScreen(
+              imageBytes: bytes,
+              result: leafResult,
+              onScanUlang: _openScanCamera,
+              onSimpan: _simpanHasilScan,
+            ),
+          ),
+        );
+        if (saved == true && mounted) {
+          await widget.onScanSaved?.call();
+          if (mounted) {
+            await showSuccessPopup(context, 'Hasil scan disimpan ke riwayat.');
+          }
+        }
+        return;
+      }
+
+      // ── 3b. Inferensi model buah (YOLOv5n) ──────────────────────────────
+      if (bagian == 'buah') {
+        // Ambil dimensi gambar asli untuk mapping bounding box
+        final decodedImg = img_lib.decodeImage(bytes);
+        final origW = decodedImg?.width.toDouble() ?? 320.0;
+        final origH = decodedImg?.height.toDouble() ?? 320.0;
+
+        final detector = FruitDetector();
+        final fruitResult = await detector.detect(bytes);
+        if (!mounted) return;
+        setState(() => _isAnalyzing = false);
+
+        // Jika tidak ada deteksi sama sekali, navigasi ke screen gagal
+        if (fruitResult.isEmpty) {
+          await Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => ScanValidasiGagalScreen(
+                kind: ScanProblemKind.invalidFruit,
+                customMessage:
+                    'Belum ditemukan objek buah cabai yang dapat dikenali. '
+                    'Silakan ambil gambar ulang.',
+                onAmbilUlang: _openScanCamera,
+                onPilihLain: () => _pickFromGallery(),
+              ),
+            ),
+          );
+          return;
+        }
+
+        final labels = fruitResult.detections
+            .map((detection) => detection.className)
+            .toSet()
+            .join(', ');
+        setState(() {
+          _hasilStatusModel =
+              fruitResult.detections.every((detection) => detection.isHealthy)
+              ? 'sehat'
+              : 'tidak_sehat';
+          _hasilLabelModel = labels;
+          _hasilSkorModel = fruitResult.detections
+              .map((detection) => detection.confidencePercent)
+              .reduce((a, b) => a > b ? a : b);
+        });
+
+        final saved = await Navigator.of(context).push<bool>(
+          MaterialPageRoute(
+            builder: (_) => ScanBuahResultScreen(
+              imageBytes: bytes,
+              result: fruitResult,
+              imageWidth: origW,
+              imageHeight: origH,
+              onScanUlang: _openScanCamera,
+              onSimpan: _simpanHasilScan,
+            ),
+          ),
+        );
+        if (saved == true && mounted) {
+          await widget.onScanSaved?.call();
+          if (mounted) {
+            await showSuccessPopup(context, 'Hasil scan disimpan ke riwayat.');
+          }
+        }
+        return;
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() => _isAnalyzing = false);
-      _showError('Gagal melakukan pemeriksaan: ${pesanError(e)}');
+
+      // Cek apakah error karena file model belum ada
+      final errorMsg = e.toString();
+      if (errorMsg.contains('assets/models') ||
+          errorMsg.contains('tflite') ||
+          errorMsg.contains('model')) {
+        _showError(
+          'Model TFLite belum tersedia.\n'
+          'Pastikan file best.tflite (daun) dan yolov5n.tflite (buah) '
+          'sudah diletakkan di folder assets/models/ dan flutter pub get sudah dijalankan.\n\n'
+          'Detail: $errorMsg',
+        );
+      } else {
+        _showError('Gagal melakukan pemeriksaan: ${pesanError(e)}');
+      }
+    } finally {
+      if (mounted && _isAnalyzing) {
+        setState(() => _isAnalyzing = false);
+      }
+    }
+  }
+
+  /// Ambil gambar dari galeri (diperlukan oleh ScanValidasiGagalScreen).
+  Future<void> _pickFromGallery() async {
+    final picker = ImagePicker();
+    try {
+      final file = await picker.pickImage(source: ImageSource.gallery);
+      if (file == null || !mounted) return;
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      setState(() {
+        _selectedImage = file;
+        _selectedImageBytes = bytes;
+        _bagianLocked = false;
+        _cameraOpen = false;
+        _scanResult = null;
+        _scanKeterangan = null;
+      });
+    } catch (e) {
+      if (mounted) _showError('Gagal membuka galeri: $e');
     }
   }
 
@@ -322,7 +547,13 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
       appBar: _buildAppBar(),
       body: Column(
         children: [
-          _buildTabSelector(),
+          Showcase(
+            key: _detailTabsTourKey,
+            title: 'Fitur detail lahan',
+            description:
+                'Gunakan tab Scan, Jadwal, dan Riwayat untuk memantau lahan secara lengkap.',
+            child: _buildTabSelector(),
+          ),
           Expanded(
             child: switch (_tabIndex) {
               0 => _buildScanTab(),
@@ -343,18 +574,28 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
         const SizedBox(height: 14),
         _buildScanSectionLabel(
           'Gambar Scan',
-          'Ambil foto atau pilih dari galeri.',
+          _cameraOpen
+              ? 'Pilih bagian tanaman lalu ambil foto dari kamera internal.'
+              : 'Foto sudah siap untuk diperiksa.',
         ),
         const SizedBox(height: 10),
-        _buildSourceSelector(),
-        const SizedBox(height: 16),
-        _buildViewfinder(),
-        const SizedBox(height: 12),
-        _buildPickImageButton(),
-        const SizedBox(height: 18),
-        _buildScanDetailsForm(),
-        const SizedBox(height: 14),
-        _buildAnalyzeButton(),
+        if (_cameraOpen)
+          InAppScanCamera(
+            initialBagianTanaman: _bagianTanaman,
+            onConfirmed: _handleCapture,
+            onClose: _closeScanCamera,
+          )
+        else ...[
+          _buildViewfinder(),
+          const SizedBox(height: 12),
+          _buildPickImageButton(),
+        ],
+        if (_selectedImage != null) ...[
+          const SizedBox(height: 18),
+          _buildScanDetailsForm(),
+          const SizedBox(height: 14),
+          _buildAnalyzeButton(),
+        ],
         if (_scanResult != null) ...[
           const SizedBox(height: 16),
           _buildScanResultCard(),
@@ -375,65 +616,6 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
           Text(subtitle, style: AppText.bodySm(context)),
         ],
       ],
-    );
-  }
-
-  Widget _buildSourceSelector() {
-    return Row(
-      children: [
-        Expanded(
-          child: _sourceCard(
-            index: 0,
-            icon: Icons.photo_camera_rounded,
-            label: 'Kamera Langsung',
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: _sourceCard(
-            index: 1,
-            icon: Icons.photo_library_rounded,
-            label: 'Ambil Galeri',
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _sourceCard({
-    required int index,
-    required IconData icon,
-    required String label,
-  }) {
-    final selected = _imageSource == index;
-    final p = context.palette;
-    return InkWell(
-      onTap: _isPickingImage || _isAnalyzing
-          ? null
-          : () => _pickScanImage(sourceIndex: index),
-      borderRadius: BorderRadius.circular(AppSpace.radiusTile),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration: BoxDecoration(
-          color: selected ? p.surface : p.surfaceAlt,
-          borderRadius: BorderRadius.circular(AppSpace.radiusTile),
-          border: Border.all(color: selected ? p.primary : p.border),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 18, color: selected ? p.primary : p.icon),
-            const SizedBox(width: 8),
-            Text(
-              label,
-              style: AppText.body(
-                context,
-                color: selected ? p.primary : p.subtitle,
-              ).copyWith(fontWeight: FontWeight.w700),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -468,21 +650,23 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
   }
 
   Widget _buildPickImageButton() {
-    return OutlinedButton.icon(
-      onPressed: _isAnalyzing || _isPickingImage ? null : _pickScanImage,
-      icon: _isPickingImage
-          ? const SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          : const Icon(Icons.add_photo_alternate_outlined, size: 18),
-      label: Text(
-        _isPickingImage
-            ? 'Membuka kamera / galeri...'
-            : _selectedImage == null
-            ? 'Ambil / pilih gambar'
-            : 'Ganti gambar',
+    final p = context.palette;
+    return SizedBox(
+      width: double.infinity,
+      height: 48,
+      child: OutlinedButton.icon(
+        onPressed: _isAnalyzing ? null : _openScanCamera,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: p.title,
+          side: BorderSide(color: p.primary),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppSpace.radiusTile),
+          ),
+        ),
+        icon: const Icon(Icons.photo_camera_rounded, size: 19),
+        label: Text(
+          _selectedImage == null ? 'Buka Kamera / Galeri' : 'Ganti Foto',
+        ),
       ),
     );
   }
@@ -505,30 +689,34 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
           const SizedBox(height: 8),
           SizedBox(
             height: 104,
-            child: PageView(
-              controller: _bagianController,
-              onPageChanged: (index) {
-                final bagian = index == 0 ? 'daun' : 'buah';
-                setState(() {
-                  _bagianTanaman = bagian;
-                  _scanResult = null;
-                  _scanKeterangan = null;
-                });
-              },
-              children: [
-                _plantPartSlide(
-                  icon: Icons.eco_outlined,
-                  title: 'Daun',
-                  description: 'Periksa bercak, perubahan warna, atau hama.',
-                  selected: _bagianTanaman == 'daun',
-                ),
-                _plantPartSlide(
-                  icon: Icons.local_florist_outlined,
-                  title: 'Buah',
-                  description: 'Periksa kondisi dan gejala pada buah cabai.',
-                  selected: _bagianTanaman == 'buah',
-                ),
-              ],
+            child: IgnorePointer(
+              ignoring: _bagianLocked,
+              child: PageView(
+                controller: _bagianController,
+                onPageChanged: (index) {
+                  if (_bagianLocked) return;
+                  final bagian = index == 0 ? 'daun' : 'buah';
+                  setState(() {
+                    _bagianTanaman = bagian;
+                    _scanResult = null;
+                    _scanKeterangan = null;
+                  });
+                },
+                children: [
+                  _plantPartSlide(
+                    icon: Icons.eco_outlined,
+                    title: 'Daun',
+                    description: 'Periksa bercak, perubahan warna, atau hama.',
+                    selected: _bagianTanaman == 'daun',
+                  ),
+                  _plantPartSlide(
+                    icon: Icons.local_florist_outlined,
+                    title: 'Buah',
+                    description: 'Periksa kondisi dan gejala pada buah cabai.',
+                    selected: _bagianTanaman == 'buah',
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 6),
@@ -676,6 +864,15 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
   Widget _buildScanPlotCard() {
     final p = context.palette;
     return CapseeCard(
+      border: Border.all(color: p.accent.withValues(alpha: .35), width: 1.5),
+      boxShadow: [
+        BoxShadow(color: p.shadow, blurRadius: 14, offset: const Offset(0, 4)),
+        BoxShadow(
+          color: p.accent.withValues(alpha: .06),
+          blurRadius: 8,
+          offset: const Offset(0, 2),
+        ),
+      ],
       padding: const EdgeInsets.all(14),
       child: Row(
         children: [
@@ -690,23 +887,39 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
                       fit: BoxFit.cover,
                       errorBuilder: (_, _, _) => Container(
                         color: p.accentSoft,
-                        child: Icon(Icons.local_florist_rounded,
-                            color: p.primary, size: 28),
+                        child: Icon(
+                          Icons.local_florist_rounded,
+                          color: p.primary,
+                          size: 28,
+                        ),
                       ),
                     )
                   : Container(
                       color: p.accentSoft,
-                      child: Icon(Icons.local_florist_rounded,
-                          color: p.primary, size: 28),
+                      child: Icon(
+                        Icons.local_florist_rounded,
+                        color: p.primary,
+                        size: 28,
+                      ),
                     ),
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(_land.name, style: AppText.subtitle(context)),
+                Text(
+                  _land.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.headline(context, color: p.title).copyWith(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.2,
+                    height: 1.25,
+                  ),
+                ),
                 const SizedBox(height: 3),
                 Text(
                   'Umur ${_land.plantAgeMonths} Bulan • '
@@ -867,9 +1080,9 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
             children: [
               Text('Cuaca Lapangan', style: AppText.subtitle(context)),
               const Spacer(),
-              // Atribusi wajib BMKG
+              // Atribusi sumber data cuaca (Open-Meteo)
               Text(
-                'Sumber: BMKG',
+                'Sumber: ${_cuaca?['sumber'] ?? 'Open-Meteo'}',
                 style: AppText.micro(context, color: p.subtitle),
               ),
             ],
@@ -961,7 +1174,7 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
       titleSpacing: 0,
       leading: IconButton(
         icon: Icon(Icons.arrow_back_rounded, color: p.title),
-        onPressed: () => Navigator.of(context).pop(),
+        onPressed: widget.onBack ?? () => Navigator.of(context).pop(),
       ),
       title: Text(
         'Detail Lahan ${_land.name}',
@@ -970,10 +1183,16 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
         style: AppText.subtitle(context),
       ),
       actions: [
-        IconButton(
-          tooltip: 'Edit informasi lahan',
-          onPressed: _openEditLahan,
-          icon: Icon(Icons.edit_outlined, color: p.title),
+        Showcase(
+          key: _editLandTourKey,
+          title: 'Edit lahan',
+          description:
+              'Gunakan tombol ini untuk mengubah informasi lahan yang sedang dibuka.',
+          child: IconButton(
+            tooltip: 'Edit informasi lahan',
+            onPressed: _openEditLahan,
+            icon: Icon(Icons.edit_outlined, color: p.title),
+          ),
         ),
         IconButton(
           tooltip: 'Hapus lahan',
@@ -1026,7 +1245,12 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
             for (var i = 0; i < tabs.length; i++)
               Expanded(
                 child: GestureDetector(
-                  onTap: () => setState(() => _tabIndex = i),
+                  onTap: () {
+                    setState(() {
+                      _tabIndex = i;
+                      _cameraOpen = i == 0;
+                    });
+                  },
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 150),
                     padding: const EdgeInsets.symmetric(vertical: 10),
@@ -1034,23 +1258,26 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
                       color: _tabIndex == i ? p.primary : Colors.transparent,
                       borderRadius: BorderRadius.circular(AppSpace.radiusTile),
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          tabs[i].$1,
-                          size: 17,
-                          color: _tabIndex == i ? p.onPrimary : p.icon,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          tabs[i].$2,
-                          style: AppText.body(
-                            context,
-                            color: _tabIndex == i ? p.onPrimary : p.subtitle,
-                          ).copyWith(fontWeight: FontWeight.w700),
-                        ),
-                      ],
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            tabs[i].$1,
+                            size: 17,
+                            color: _tabIndex == i ? p.onPrimary : p.icon,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            tabs[i].$2,
+                            style: AppText.body(
+                              context,
+                              color: _tabIndex == i ? p.onPrimary : p.subtitle,
+                            ).copyWith(fontWeight: FontWeight.w700),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -1074,6 +1301,8 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
             child: Column(
               children: [
                 _buildLandHeaderCard(),
+                const SizedBox(height: 12),
+                _buildQuickLandActions(),
                 const SizedBox(height: 14),
                 _buildFilterChips(),
                 const SizedBox(height: 14),
@@ -1102,16 +1331,29 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
     final land = _land;
     final p = context.palette;
     return CapseeCard(
+      border: Border.all(color: p.accent.withValues(alpha: .35), width: 1.5),
+      boxShadow: [
+        BoxShadow(color: p.shadow, blurRadius: 14, offset: const Offset(0, 4)),
+        BoxShadow(
+          color: p.accent.withValues(alpha: .06),
+          blurRadius: 8,
+          offset: const Offset(0, 2),
+        ),
+      ],
       child: Row(
         children: [
           Container(
-            width: 46,
-            height: 46,
+            width: 52,
+            height: 52,
             decoration: BoxDecoration(
               color: p.accentSoft,
               shape: BoxShape.circle,
+              border: Border.all(
+                color: p.accent.withValues(alpha: .3),
+                width: 1.5,
+              ),
             ),
-            child: Icon(Icons.eco_rounded, size: 24, color: p.primary),
+            child: Icon(Icons.eco_rounded, size: 28, color: p.primary),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -1123,9 +1365,15 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
                     Expanded(
                       child: Text(
                         land.name,
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: AppText.title(context),
+                        style: AppText.headline(context, color: p.title)
+                            .copyWith(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.2,
+                              height: 1.25,
+                            ),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -1143,6 +1391,97 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
                 ),
               ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Kartu aksi cepat: Scan Tanaman, Buka Jadwal, Edit Lahan
+  Widget _buildQuickLandActions() {
+    final p = context.palette;
+    return CapseeCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Aksi Cepat Lahan',
+            style: AppText.subtitle(
+              context,
+              color: p.title,
+            ).copyWith(fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: () {
+                setState(() {
+                  _tabIndex = 0;
+                  _cameraOpen = true;
+                });
+              },
+              style: FilledButton.styleFrom(
+                backgroundColor: p.primary,
+                foregroundColor: p.onPrimary,
+                minimumSize: const Size.fromHeight(46),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppSpace.radiusTile),
+                ),
+              ),
+              icon: const Icon(Icons.document_scanner_rounded, size: 18),
+              label: const Text('Scan Tanaman'),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    setState(() {
+                      _tabIndex = 1;
+                      _cameraOpen = false;
+                    });
+                  },
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: p.title,
+                    side: BorderSide(color: p.border),
+                    minimumSize: const Size.fromHeight(44),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppSpace.radiusTile),
+                    ),
+                  ),
+                  icon: const Icon(Icons.event_note_rounded, size: 17),
+                  label: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('Buka Jadwal'),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _openEditLahan,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: p.title,
+                    side: BorderSide(color: p.border),
+                    minimumSize: const Size.fromHeight(44),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppSpace.radiusTile),
+                    ),
+                  ),
+                  icon: const Icon(Icons.edit_outlined, size: 17),
+                  label: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('Edit Lahan'),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),

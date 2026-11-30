@@ -36,8 +36,14 @@ dependencies:
   cupertino_icons: ^1.0.8
   google_fonts: ^8.2.1
   image_picker: ^1.2.3
+  camera: 0.12.2
   http: ^1.2.2
   shared_preferences: ^2.3.2
+  showcaseview: ^5.0.0
+
+  # TFLite & image processing untuk inferensi model ML on-device
+  tflite_flutter: 0.12.1
+  image: ^4.3.0
 
 dev_dependencies:
   flutter_test:
@@ -63,6 +69,7 @@ flutter:
 
   assets:
     - assets/branding/
+    - assets/models/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
