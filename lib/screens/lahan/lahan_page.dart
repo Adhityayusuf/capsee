@@ -213,6 +213,7 @@ class _LahanPageState extends State<LahanPage> {
                     (land['interval_pupuk_minggu'] as num?)?.toInt() ?? 1,
                 wateringIntervalWeeks:
                     (land['interval_siram_minggu'] as num?)?.toInt() ?? 1,
+                photoUrl: land['foto_url']?.toString(),
               ),
             ),
           ),
@@ -251,6 +252,7 @@ class _LahanPageState extends State<LahanPage> {
                 (land['interval_pupuk_minggu'] as num?)?.toInt() ?? 1,
             wateringIntervalWeeks:
                 (land['interval_siram_minggu'] as num?)?.toInt() ?? 1,
+            photoUrl: land['foto_url']?.toString(),
           ),
         ),
       ),

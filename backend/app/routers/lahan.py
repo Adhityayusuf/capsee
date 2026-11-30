@@ -1,12 +1,14 @@
 import uuid
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from pydantic import BaseModel, Field
 
 from app.access import pastikan_lahan_milik_pengguna
 from app.database import get_db_connection, row_to_dict, rows_to_dicts
 from app.security import verifikasi_token
+from app.cloudinary_utils import CloudinaryUploadError, upload_ke_cloudinary
+from app.image_utils import kompres_gambar
 
 router = APIRouter(prefix="/api/lahan", tags=["Lahan"])
 
@@ -148,6 +150,61 @@ def edit_lahan(
             RETURNING *
             """,
             values,
+        )
+        row = cur.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Lahan tidak ditemukan")
+        return {"lahan": row_to_dict(cur, row)}
+
+
+@router.put("/{id_lahan}/foto")
+async def upload_foto_lahan(
+    id_lahan: str,
+    foto: UploadFile = File(...),
+    id_pengguna: str = Depends(verifikasi_token),
+):
+    """Unggah atau ganti foto utama satu lahan."""
+    with get_db_connection() as conn:
+        cur = conn.cursor()
+        pastikan_lahan_milik_pengguna(cur, id_lahan, id_pengguna)
+
+        try:
+            foto_bytes = await foto.read()
+            if not foto_bytes:
+                raise HTTPException(status_code=400, detail="File foto kosong")
+            foto_terkompres = kompres_gambar(foto_bytes, kualitas=70, lebar_maksimal=1280)
+        except HTTPException:
+            raise
+        except Exception:
+            raise HTTPException(status_code=400, detail="File bukan gambar yang valid")
+
+        try:
+            url_foto = upload_ke_cloudinary(
+                foto_terkompres,
+                nama_file=f"lahan_{id_lahan}_{uuid.uuid4().hex[:8]}.jpg",
+            )
+        except CloudinaryUploadError as exc:
+            raise HTTPException(status_code=502, detail=str(exc))
+
+        cur.execute(
+            "UPDATE lahan SET foto_url = %s, diperbarui_pada = now() WHERE id = %s RETURNING *",
+            (url_foto, id_lahan),
+        )
+        row = cur.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Lahan tidak ditemukan")
+        return {"lahan": row_to_dict(cur, row)}
+
+
+@router.delete("/{id_lahan}/foto")
+def hapus_foto_lahan(id_lahan: str, id_pengguna: str = Depends(verifikasi_token)):
+    """Hapus foto utama lahan dan tampilkan placeholder."""
+    with get_db_connection() as conn:
+        cur = conn.cursor()
+        pastikan_lahan_milik_pengguna(cur, id_lahan, id_pengguna)
+        cur.execute(
+            "UPDATE lahan SET foto_url = NULL, diperbarui_pada = now() WHERE id = %s RETURNING *",
+            (id_lahan,),
         )
         row = cur.fetchone()
         if not row:

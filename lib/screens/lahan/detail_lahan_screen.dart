@@ -679,17 +679,26 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
       padding: const EdgeInsets.all(14),
       child: Row(
         children: [
-          Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              color: p.accentSoft,
-              borderRadius: BorderRadius.circular(AppSpace.radiusTile),
-            ),
-            child: Icon(
-              Icons.local_florist_rounded,
-              color: p.primary,
-              size: 28,
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppSpace.radiusTile),
+            child: SizedBox(
+              width: 52,
+              height: 52,
+              child: (_land.photoUrl ?? '').isNotEmpty
+                  ? Image.network(
+                      _land.photoUrl!,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => Container(
+                        color: p.accentSoft,
+                        child: Icon(Icons.local_florist_rounded,
+                            color: p.primary, size: 28),
+                      ),
+                    )
+                  : Container(
+                      color: p.accentSoft,
+                      child: Icon(Icons.local_florist_rounded,
+                          color: p.primary, size: 28),
+                    ),
             ),
           ),
           const SizedBox(width: 12),

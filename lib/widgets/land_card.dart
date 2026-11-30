@@ -24,6 +24,7 @@ LandData landDataFromMap(Map<String, dynamic> land) {
     fertilizeIntervalWeeks: land['interval_pupuk_minggu'] ?? 1,
     wateringIntervalWeeks:
         (land['interval_siram_minggu'] as num?)?.toInt() ?? 1,
+    photoUrl: land['foto_url']?.toString(),
   );
 }
 
@@ -68,16 +69,29 @@ class LandCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  color: warning
-                      ? p.error.withValues(alpha: 0.12)
-                      : p.accentSoft,
-                  borderRadius: BorderRadius.circular(AppSpace.radiusTile),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(AppSpace.radiusTile),
+                child: SizedBox(
+                  width: 64,
+                  height: 64,
+                  child: (land['foto_url'] ?? '').toString().isNotEmpty
+                      ? Image.network(
+                          land['foto_url'].toString(),
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => Container(
+                            color: warning
+                                ? p.error.withValues(alpha: 0.12)
+                                : p.accentSoft,
+                            child: Icon(Icons.eco_rounded, color: color, size: 30),
+                          ),
+                        )
+                      : Container(
+                          color: warning
+                              ? p.error.withValues(alpha: 0.12)
+                              : p.accentSoft,
+                          child: Icon(Icons.eco_rounded, color: color, size: 30),
+                        ),
                 ),
-                child: Icon(Icons.eco_rounded, color: color, size: 30),
               ),
               const SizedBox(width: 10),
               Expanded(
