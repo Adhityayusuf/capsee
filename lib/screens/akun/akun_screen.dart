@@ -5,9 +5,11 @@
 //
 // Pemakaian: home: const AkunScreen()
 
-import 'package:flutter/material.dart';
-import 'package:showcaseview/showcaseview.dart';
 import 'dart:ui' show ImageFilter;
+
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:showcaseview/showcaseview.dart';
 
 import '../../core/app_text.dart';
 import '../../core/app_theme.dart';
@@ -101,6 +103,7 @@ class _AkunScreenState extends State<AkunScreen> {
     _helpTourKey,
     _logoutTourKey,
   ];
+
   void _scheduleTour() {
     if (!widget.isActive || _tourScheduled) return;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -190,9 +193,9 @@ class _AkunScreenState extends State<AkunScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) {
+      builder: (sheetContext) {
         return StatefulBuilder(
-          builder: (context, setModalState) {
+          builder: (modalContext, setModalState) {
             final currentMode = themeScope?.value ?? ThemeMode.light;
             final currentFont = fontScope?.value ?? AppFontSize.normal;
 
@@ -214,16 +217,16 @@ class _AkunScreenState extends State<AkunScreen> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    Text('Pengaturan Tampilan', style: AppText.headline(context)),
+                    Text('Pengaturan Tampilan', style: AppText.headline(modalContext)),
                     const SizedBox(height: 4),
                     Text(
                       'Sesuaikan tema dan kenyamanan membaca teks aplikasi.',
-                      style: AppText.bodySm(context),
+                      style: AppText.bodySm(modalContext),
                     ),
                     const SizedBox(height: 20),
 
                     // Selector Tema
-                    Text('TEMA APLIKASI', style: AppText.overline(context, color: p.icon)),
+                    Text('TEMA APLIKASI', style: AppText.overline(modalContext, color: p.icon)),
                     const SizedBox(height: 10),
                     Row(
                       children: [
@@ -267,7 +270,7 @@ class _AkunScreenState extends State<AkunScreen> {
                     const SizedBox(height: 24),
 
                     // Selector Ukuran Font
-                    Text('UKURAN HURUF', style: AppText.overline(context, color: p.icon)),
+                    Text('UKURAN HURUF', style: AppText.overline(modalContext, color: p.icon)),
                     const SizedBox(height: 10),
                     Wrap(
                       spacing: 8,
@@ -277,7 +280,7 @@ class _AkunScreenState extends State<AkunScreen> {
                         return ChoiceChip(
                           label: Text(
                             size.label,
-                            style: AppText.bodySm(context).copyWith(
+                            style: AppText.bodySm(modalContext).copyWith(
                               fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                               color: isSelected ? p.onPrimary : p.title,
                             ),
@@ -309,15 +312,31 @@ class _AkunScreenState extends State<AkunScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Pratinjau Teks', style: AppText.title(context)),
+                          Text('Pratinjau Teks', style: AppText.title(modalContext)),
                           const SizedBox(height: 6),
                           Text(
                             'Teks ini memperlihatkan bagaimana judul, isi, dan tombol berubah secara responsif.',
-                            style: AppText.body(context),
+                            style: AppText.body(modalContext),
                           ),
                           const SizedBox(height: 12),
                           FilledButton.icon(
-                            onPressed: () {},
+                            onPressed: () async {
+                              final prefs = await SharedPreferences.getInstance();
+                              if (themeScope != null) {
+                                await prefs.setString('app_theme_mode', themeScope.value.name);
+                              }
+                              if (fontScope != null) {
+                                await prefs.setString('app_font_scale', fontScope.value.name);
+                              }
+                              if (!mounted) return;
+                              Navigator.of(context).pop();
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Pengaturan tampilan berhasil disimpan'),
+                                  duration: Duration(seconds: 2),
+                                ),
+                              );
+                            },
                             icon: const Icon(Icons.check, size: 16),
                             label: const Text('Simpan & Terapkan'),
                           ),
@@ -510,7 +529,7 @@ class _AkunScreenState extends State<AkunScreen> {
             key: _logoutTourKey,
             title: 'Keluar akun',
             description: 'Gunakan tombol ini jika ingin keluar dari akun Capsee.',
-            child: _buildLogout(context),
+            child: _buildLogout(),
           ),
           const SizedBox(height: 24),
           _buildBuildInfo(),
@@ -782,7 +801,7 @@ class _AkunScreenState extends State<AkunScreen> {
     );
   }
 
-  Widget _buildLogout(BuildContext context) {
+  Widget _buildLogout() {
     final p = context.palette;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -791,7 +810,7 @@ class _AkunScreenState extends State<AkunScreen> {
       borderRadius: BorderRadius.circular(AppSpace.radiusTile),
       child: InkWell(
         borderRadius: BorderRadius.circular(AppSpace.radiusTile),
-        onTap: () => _confirmLogout(context),
+        onTap: _confirmLogout,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48),
           child: Padding(
@@ -813,7 +832,7 @@ class _AkunScreenState extends State<AkunScreen> {
     );
   }
 
-  void _confirmLogout(BuildContext context) {
+  void _confirmLogout() {
     final p = context.palette;
     showDialog<void>(
       context: context,
@@ -836,12 +855,11 @@ class _AkunScreenState extends State<AkunScreen> {
             onPressed: () async {
               Navigator.pop(ctx);
               await logout();
-              if (mounted) {
-                Navigator.of(context).pushAndRemoveUntil(
-                  MaterialPageRoute(builder: (_) => const LoginScreen()),
-                  (route) => false,
-                );
-              }
+              if (!mounted) return;
+              Navigator.of(context).pushAndRemoveUntil(
+                MaterialPageRoute(builder: (_) => const LoginScreen()),
+                (route) => false,
+              );
             },
             child: Text('Keluar', style: AppText.subtitle(context, color: p.error)),
           ),
