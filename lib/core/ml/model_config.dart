@@ -6,30 +6,16 @@ class ModelConfig {
   ModelConfig._();
 
   // ──────────────────────────────────────────────────────────────────────────
-  // Model Klasifikasi Daun – MobileNetV2
+  // Model Deteksi Daun – YOLOv5n
   // ──────────────────────────────────────────────────────────────────────────
 
-  /// Path asset model daun (MobileNetV2).
-  static const String leafModelPath = 'assets/models/best.tflite';
+  /// Path asset model daun (YOLOv5n).
+  static const String leafModelPath = 'assets/models/yolov5n-daun.tflite';
 
   /// Ukuran input citra model daun [H, W].
-  static const int leafInputSize = 224;
+  static const int leafInputSize = 320;
 
-  /// Label kelas output model daun.
-  ///
-  /// PENTING: urutan ini **alfabetis**, bukan urutan folder pada dataset.
-  /// Model dilatih lewat Keras (`image_dataset_from_directory` /
-  /// `flow_from_directory`) yang selalu mengurutkan nama folder secara
-  /// alfabetis, sehingga indeks 0..5 mengikuti urutan ini.
-  ///
-  /// Diverifikasi empiris dengan `tool/eval_leaf_hypotheses.py` pada 11
-  /// gambar berlabel: urutan alfabetis = 63,6% benar, urutan lama (sesuai
-  /// deskripsi awal) hanya 18,2%. Bukti pendukung:
-  /// - gambar daun sehat → indeks 2 (Healthy Leaf) 97–100%
-  /// - gambar daun keriting → indeks 3 (Leaf Curl)
-  /// - gambar daun menguning → indeks 4 (Nutrition Deficiency)
-  ///
-  /// Jangan ubah urutan ini tanpa menguji ulang model.
+  /// Label kelas output model daun (urutan sesuai training YOLOv5n).
   static const List<String> leafLabels = [
     'Bacterial Spot',       // 0
     'Cercospora',           // 1
@@ -42,10 +28,12 @@ class ModelConfig {
   /// Jumlah kelas output model daun.
   static const int leafNumClasses = 6;
 
-  /// Threshold confidence untuk model daun (0–1).
-  /// Jika confidence di bawah ini (< 0.80 atau 80%), dianggap bukan daun cabai yang valid
-  /// dan diarahkan ke layar gagal (ScanValidasiGagalScreen).
-  static double leafConfidenceThreshold = 0.80;
+  /// Threshold confidence deteksi daun (objectness * class conf).
+  static double leafConfidenceThreshold = 0.60;
+
+  /// Confidence minimal agar deteksi daun diproses (sebelum NMS).
+  /// Deteksi di bawah 60% (0.60) ditolak karena dianggap bukan daun cabai.
+  static double leafMinObjectConfidence = 0.60;
 
   // ──────────────────────────────────────────────────────────────────────────
   // Model Deteksi Buah – YOLOv5n
@@ -59,27 +47,27 @@ class ModelConfig {
 
   /// Label kelas output model buah (urutan sesuai training).
   static const List<String> fruitLabels = [
-    'Anthracnose',  // 0
-    'Fruit Fly',    // 1
-    'Fruit Rot',    // 2
+    'Anthracnose',   // 0
+    'Fruit Fly',     // 1
+    'Fruit Rot',     // 2
     'Healthy Fruit', // 3
   ];
 
   /// Jumlah kelas output model buah.
   static const int fruitNumClasses = 4;
 
-  /// Output shape YOLOv5n: [1, 6300, 9].
-  /// 9 = [cx, cy, w, h, obj_conf, class0, class1, class2, class3]
+  /// Jumlah anchor output YOLOv5n (shape [1, 6300, 5 + numClasses]).
   static const int yoloAnchors = 6300;
 
-  /// Threshold confidence deteksi (objectness * class conf).
-  static double fruitConfidenceThreshold = 0.35;
+  /// Threshold confidence deteksi buah (objectness * class conf).
+  static double fruitConfidenceThreshold = 0.60;
 
   /// Threshold IoU untuk Non-Maximum Suppression.
   static double nmsIouThreshold = 0.45;
 
-  /// Confidence minimal agar deteksi diproses (sebelum NMS).
-  static double fruitMinObjectConfidence = 0.25;
+  /// Confidence minimal agar deteksi buah diproses (sebelum NMS).
+  /// Deteksi di bawah 60% (0.60) ditolak karena dianggap bukan buah cabai.
+  static double fruitMinObjectConfidence = 0.60;
 
   // ──────────────────────────────────────────────────────────────────────────
   // Validasi kualitas gambar

@@ -8,7 +8,7 @@ import 'model_config.dart';
 /// Belum ada model TFLite terpisah yang khusus membedakan objek cabai
 /// dari bukan cabai. Validasi objek yang sesungguhnya membutuhkan
 /// salah satu dari:
-///   - Model klasifikasi biner cabai/bukan-cabai (ringan, MobileNetV2 atau EfficientNet-lite).
+///   - Model klasifikasi biner cabai/bukan-cabai ringan (mis. EfficientNet-lite).
 ///   - Model deteksi yang sudah mencakup kelas "cabai" sebagai objek target.
 ///   - Threshold-based heuristic dari output model utama (misalnya, tolak gambar
 ///     jika confidence tertinggi model daun < 0.3 untuk semua kelas).

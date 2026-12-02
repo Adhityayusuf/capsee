@@ -51,6 +51,15 @@ def _resolve_id_penyakit(cur, label: str | None) -> str | None:
         return None
 
     clean_label = label.strip()
+    if "," in clean_label:
+        for part in clean_label.split(","):
+            part_clean = part.strip()
+            if not part_clean or part_clean in _HEALTHY_LABELS:
+                continue
+            found = _resolve_id_penyakit(cur, part_clean)
+            if found:
+                return found
+
     kelas_norm = _normalize_kelas(clean_label)
 
     # 1. Cocokkan dengan kolom `nama` secara langsung

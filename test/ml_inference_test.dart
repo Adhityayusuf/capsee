@@ -98,7 +98,11 @@ void main() {
   });
 
   group('Konfigurasi model', () {
-    test('urutan & jumlah label daun sesuai training (alfabetis)', () {
+    test('konfigurasi model daun memakai YOLOv5n', () {
+      expect(ModelConfig.leafModelPath, 'assets/models/yolov5n-daun.tflite');
+      expect(ModelConfig.leafInputSize, 320);
+      expect(ModelConfig.leafMinObjectConfidence, 0.60);
+      expect(ModelConfig.leafConfidenceThreshold, 0.60);
       expect(ModelConfig.leafLabels, [
         'Bacterial Spot',
         'Cercospora',
@@ -110,7 +114,29 @@ void main() {
       expect(ModelConfig.leafLabels.length, ModelConfig.leafNumClasses);
     });
 
+    test('hasil inferensi daun mendukung deteksi bounding box YOLO', () {
+      final res = LeafInferenceResult(
+        detections: [
+          LeafDetection(
+            className: ModelConfig.leafLabels[2],
+            classIndex: 2,
+            confidence: 0.92,
+            boundingBox: const BoxRect(10, 20, 110, 120),
+            isHighConfidence: true,
+          ),
+        ],
+        imageWidth: 320,
+        imageHeight: 320,
+      );
+
+      expect(res.isEmpty, isFalse);
+      expect(res.isHealthy, isTrue);
+      expect(res.countByClass['Healthy Leaf'], 1);
+    });
+
     test('urutan & jumlah label buah sesuai spesifikasi', () {
+      expect(ModelConfig.fruitMinObjectConfidence, 0.60);
+      expect(ModelConfig.fruitConfidenceThreshold, 0.60);
       expect(ModelConfig.fruitLabels, [
         'Anthracnose',
         'Fruit Fly',

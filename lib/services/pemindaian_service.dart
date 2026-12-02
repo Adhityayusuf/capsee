@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'api_client.dart';
@@ -103,9 +104,11 @@ Future<Map<String, dynamic>?> getPenyakitInfo(String namaKelas) async {
 Future<List<Map<String, dynamic>>> getAllPenyakit() async {
   try {
     final res = await apiGet('/api/pemindaian/penyakit');
-    final data = parseResponse(res);
-    if (data is List) {
-      return List<Map<String, dynamic>>.from(data);
+    if (res.statusCode >= 200 && res.statusCode < 300) {
+      final data = jsonDecode(utf8.decode(res.bodyBytes));
+      if (data is List) {
+        return List<Map<String, dynamic>>.from(data);
+      }
     }
     return [];
   } catch (_) {

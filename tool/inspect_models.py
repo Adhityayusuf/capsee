@@ -4,7 +4,7 @@ Dipakai sekali untuk memastikan shape/dtype tensor, preprocessing yang benar,
 dan format output YOLOv5n. Bukan bagian dari aplikasi.
 
 Contoh:
-    python tool/inspect_models.py assets/models/best.tflite --image foto_daun.jpg
+    python tool/inspect_models.py assets/models/yolov5n-daun.tflite --image foto_daun.jpg
     python tool/inspect_models.py assets/models/yolov5n.tflite --image foto_buah.jpg
 """
 

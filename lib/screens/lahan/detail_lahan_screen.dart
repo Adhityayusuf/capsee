@@ -10,8 +10,8 @@ import '../../core/app_theme.dart';
 import '../../core/ml/chili_object_validator.dart';
 import '../../core/ml/fruit_detector.dart';
 import '../../core/ml/image_quality_validator.dart';
-import '../../core/ml/leaf_classifier.dart';
-import '../../core/ml/model_config.dart';
+import '../../core/ml/inference_result.dart';
+import '../../core/ml/leaf_detector.dart';
 import '../../core/ml/model_loader.dart';
 import '../../models/activity_log.dart';
 import '../../models/land_data.dart';
@@ -406,73 +406,28 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
         return;
       }
 
-      // ── 3a. Inferensi model daun (MobileNetV2) ──────────────────────────
-      if (bagian == 'daun') {
-        final classifier = LeafClassifier();
-        final leafResult = await classifier.classify(bytes);
-
-        // Validasi: jika confidence di bawah 80% (0.80), anggap objek bukan daun cabai yang valid
-        // dan arahkan ke layar ScanValidasiGagalScreen (sama seperti buah ketika tidak terdeteksi).
-        if (leafResult.confidence < ModelConfig.leafConfidenceThreshold) {
-          if (!mounted) return;
-          setState(() => _isAnalyzing = false);
-          await Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => ScanValidasiGagalScreen(
-                kind: ScanProblemKind.invalidLeaf,
-                customMessage:
-                    'Belum ditemukan objek daun cabai yang dapat dikenali. '
-                    'Silakan ambil gambar ulang.',
-                onAmbilUlang: _openScanCamera,
-                onPilihLain: () => _pickFromGallery(),
-              ),
-            ),
-          );
-          return;
-        }
-
-        if (!mounted) return;
-        setState(() {
-          _isAnalyzing = false;
-          _hasilStatusModel = leafResult.isHealthy ? 'sehat' : 'tidak_sehat';
-          _hasilLabelModel = leafResult.className;
-          _hasilSkorModel = leafResult.confidencePercent;
-        });
-
-        final saved = await Navigator.of(context).push<bool>(
-          MaterialPageRoute(
-            builder: (_) => ScanDaunResultScreen(
-              imageBytes: bytes,
-              result: leafResult,
-              onScanUlang: _openScanCamera,
-              onSimpan: _simpanHasilScan,
-            ),
-          ),
-        );
-        if (saved == true && mounted) {
-          await widget.onScanSaved?.call();
-          if (mounted) {
-            await showSuccessPopup(context, 'Hasil scan disimpan ke riwayat.');
-          }
-        }
-        return;
-      }
-
-      // ── 3b. Inferensi model buah (YOLOv5n) ──────────────────────────────
-      if (bagian == 'buah') {
-        final detector = FruitDetector();
-        final fruitResult = await detector.detect(bytes);
+      // ── 3. Inferensi model YOLOv5n (daun maupun buah) ───────────────────
+      if (bagian == 'daun' || bagian == 'buah') {
+        final isLeaf = bagian == 'daun';
+        final YoloInferenceResult yoloResult = isLeaf
+            ? await LeafDetector().detect(bytes)
+            : await FruitDetector().detect(bytes);
         if (!mounted) return;
         setState(() => _isAnalyzing = false);
 
+        final problemKind = isLeaf
+            ? ScanProblemKind.invalidLeaf
+            : ScanProblemKind.invalidFruit;
+        final objectLabel = isLeaf ? 'daun cabai' : 'buah cabai';
+
         // Jika tidak ada deteksi sama sekali, navigasi ke screen gagal
-        if (fruitResult.isEmpty) {
+        if (yoloResult.isEmpty) {
           await Navigator.of(context).push(
             MaterialPageRoute(
               builder: (_) => ScanValidasiGagalScreen(
-                kind: ScanProblemKind.invalidFruit,
+                kind: problemKind,
                 customMessage:
-                    'Belum ditemukan objek buah cabai yang dapat dikenali. '
+                    'Belum ditemukan objek $objectLabel yang dapat dikenali. '
                     'Silakan ambil gambar ulang.',
                 onAmbilUlang: _openScanCamera,
                 onPilihLain: () => _pickFromGallery(),
@@ -483,51 +438,59 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
         }
 
         // Gerbang plausibilitas opsional (nonaktif secara default).
-        final topFruitConfidence = fruitResult.detections
+        final topConfidence = yoloResult.detections
             .map((d) => d.confidence)
             .reduce(math.max);
-        final fruitPlausibility = chiValidator.evaluateConfidence(
-          scanType: 'buah',
-          topConfidence: topFruitConfidence,
+        final plausibility = chiValidator.evaluateConfidence(
+          scanType: bagian,
+          topConfidence: topConfidence,
         );
-        if (!fruitPlausibility.isValid) {
-          await Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => ScanValidasiGagalScreen(
-              kind: ScanProblemKind.invalidFruit,
-              customMessage: fruitPlausibility.reason,
-              onAmbilUlang: _openScanCamera,
-              onPilihLain: _pickFromGallery,
+        if (!plausibility.isValid) {
+          await Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => ScanValidasiGagalScreen(
+                kind: problemKind,
+                customMessage: plausibility.reason,
+                onAmbilUlang: _openScanCamera,
+                onPilihLain: _pickFromGallery,
+              ),
             ),
-          ));
+          );
           return;
         }
 
-        final labels = fruitResult.detections
+        final labels = yoloResult.detections
             .map((detection) => detection.className)
             .toSet()
             .join(', ');
         setState(() {
           _isAnalyzing = false;
-          _hasilStatusModel =
-              fruitResult.detections.every((detection) => detection.isHealthy)
-              ? 'sehat'
-              : 'tidak_sehat';
+          _hasilStatusModel = yoloResult.isHealthy ? 'sehat' : 'tidak_sehat';
           _hasilLabelModel = labels;
-          _hasilSkorModel = fruitResult.detections
+          _hasilSkorModel = yoloResult.detections
               .map((detection) => detection.confidencePercent)
               .reduce((a, b) => a > b ? a : b);
         });
 
         final saved = await Navigator.of(context).push<bool>(
           MaterialPageRoute(
-            builder: (_) => ScanBuahResultScreen(
-              imageBytes: bytes,
-              result: fruitResult,
-              imageWidth: fruitResult.imageWidth,
-              imageHeight: fruitResult.imageHeight,
-              onScanUlang: _openScanCamera,
-              onSimpan: _simpanHasilScan,
-            ),
+            builder: (_) => isLeaf
+                ? ScanDaunResultScreen(
+                    imageBytes: bytes,
+                    result: yoloResult,
+                    imageWidth: yoloResult.imageWidth,
+                    imageHeight: yoloResult.imageHeight,
+                    onScanUlang: _openScanCamera,
+                    onSimpan: _simpanHasilScan,
+                  )
+                : ScanBuahResultScreen(
+                    imageBytes: bytes,
+                    result: yoloResult,
+                    imageWidth: yoloResult.imageWidth,
+                    imageHeight: yoloResult.imageHeight,
+                    onScanUlang: _openScanCamera,
+                    onSimpan: _simpanHasilScan,
+                  ),
           ),
         );
         if (saved == true && mounted) {
@@ -573,7 +536,7 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
       if (isModelLoadFailure) {
         _showError(
           'Model TFLite belum tersedia atau gagal dimuat.\n'
-          'Pastikan file best.tflite (daun) dan yolov5n.tflite (buah) '
+          'Pastikan file yolov5n-daun.tflite (daun) dan yolov5n.tflite (buah) '
           'sudah diletakkan di folder assets/models/ dan flutter pub get sudah dijalankan.\n\n'
           'Detail: $errorMsg',
         );
