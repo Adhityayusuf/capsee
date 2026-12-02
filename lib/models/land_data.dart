@@ -21,7 +21,6 @@ class LandData {
   final DateTime lastFertilized;
   final int fertilizeIntervalWeeks;
   final int wateringIntervalWeeks;
-  final String? photoUrl;
 
   const LandData({
     this.id,
@@ -35,20 +34,19 @@ class LandData {
     required this.lastFertilized,
     required this.fertilizeIntervalWeeks,
     this.wateringIntervalWeeks = 1,
-    this.photoUrl,
   });
 
   /// Dipakai nanti saat mengirim data ke API.
   Map<String, dynamic> toJson() => {
-        'name': name,
-        'province': province,
-        'city': city,
-        'district': district,
-        'plant_age_months': plantAgeMonths,
-        'last_watered': lastWatered.toIso8601String(),
-        'last_fertilized': lastFertilized.toIso8601String(),
-        'fertilize_interval_weeks': fertilizeIntervalWeeks,
-        'watering_interval_weeks': wateringIntervalWeeks,
-        if (photoUrl != null) 'photo_url': photoUrl,
-      };
+    'name': name,
+    'province': province,
+    'city': city,
+    'district': district,
+    'plant_age_months': plantAgeMonths,
+    'last_watered': lastWatered.toIso8601String(),
+    'last_fertilized': lastFertilized.toIso8601String(),
+    'fertilize_interval_weeks': fertilizeIntervalWeeks,
+    'watering_interval_weeks': wateringIntervalWeeks,
+    if (photoUrl != null) 'photo_url': photoUrl,
+  };
 }

@@ -51,7 +51,6 @@ CREATE TABLE IF NOT EXISTS lahan (
   foto_url TEXT,
   status_kesehatan VARCHAR NOT NULL DEFAULT 'belum_discan'
     CHECK (status_kesehatan IN ('sehat', 'tidak_sehat', 'belum_discan')),
-  foto_url TEXT,
   dibuat_pada TIMESTAMPTZ NOT NULL DEFAULT now(),
   diperbarui_pada TIMESTAMPTZ NOT NULL DEFAULT now()
 );

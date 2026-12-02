@@ -21,7 +21,6 @@ JUMLAH_JADWAL_TAMPIL = 14
 # depan. Dalam setahun biasanya sudah cukup untuk 14 kartu pada interval
 # mingguan; interval sangat panjang akan menampilkan kartu seadanya.
 MAKS_HORIZON_HARI = 365
-BATAS_FOTO_LAHAN_BYTES = 10 * 1024 * 1024
 
 
 class TambahLahanRequest(BaseModel):
@@ -289,15 +288,20 @@ async def upload_foto_lahan(
     id_pengguna: str = Depends(verifikasi_token),
 ):
     """Unggah atau ganti foto utama satu lahan."""
+    if foto.content_type not in {"image/jpeg", "image/png", "image/webp"}:
+        raise HTTPException(status_code=415, detail="Format foto harus JPEG, PNG, atau WebP")
+
     with get_db_connection() as conn:
         cur = conn.cursor()
         pastikan_lahan_milik_pengguna(cur, id_lahan, id_pengguna)
 
         try:
-            foto_bytes = await foto.read()
+            foto_bytes = await foto.read(10 * 1024 * 1024 + 1)
             if not foto_bytes:
                 raise HTTPException(status_code=400, detail="File foto kosong")
-            foto_terkompres = kompres_gambar(foto_bytes, kualitas=70, lebar_maksimal=1280)
+            if len(foto_bytes) > 10 * 1024 * 1024:
+                raise HTTPException(status_code=413, detail="Ukuran foto maksimal 10 MB")
+            foto_terkompres = kompres_gambar(foto_bytes, kualitas=82, lebar_maksimal=1600)
         except HTTPException:
             raise
         except Exception:
@@ -346,67 +350,6 @@ def hapus_lahan(id_lahan: str, id_pengguna: str = Depends(verifikasi_token)):
         cur.execute("DELETE FROM lahan WHERE id = %s", (id_lahan,))
         return {"pesan": "Lahan berhasil dihapus"}
 
-
-@router.post("/{id_lahan}/foto")
-async def simpan_foto_lahan(
-    id_lahan: str,
-    gambar: UploadFile = File(...),
-    id_pengguna: str = Depends(verifikasi_token),
-):
-    with get_db_connection() as conn:
-        pastikan_lahan_milik_pengguna(conn.cursor(), id_lahan, id_pengguna)
-
-    if gambar.content_type not in {"image/jpeg", "image/png", "image/webp"}:
-        raise HTTPException(
-            status_code=415,
-            detail="Format foto harus JPEG, PNG, atau WebP",
-        )
-
-    try:
-        gambar_bytes = await gambar.read(BATAS_FOTO_LAHAN_BYTES + 1)
-        if not gambar_bytes:
-            raise HTTPException(status_code=400, detail="File foto kosong")
-        if len(gambar_bytes) > BATAS_FOTO_LAHAN_BYTES:
-            raise HTTPException(status_code=413, detail="Ukuran foto maksimal 10 MB")
-        gambar_terkompres = kompres_gambar(
-            gambar_bytes,
-            kualitas=82,
-            lebar_maksimal=1600,
-        )
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise HTTPException(
-            status_code=400,
-            detail="File foto bukan gambar yang valid",
-        ) from exc
-
-    try:
-        foto_url = upload_ke_cloudinary(
-            gambar_terkompres,
-            nama_file=f"lahan_{id_lahan}.jpg",
-        )
-    except CloudinaryUploadError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    except Exception as exc:
-        raise HTTPException(
-            status_code=502,
-            detail=f"Upload foto lahan gagal: {exc}",
-        ) from exc
-
-    with get_db_connection() as conn:
-        cur = conn.cursor()
-        pastikan_lahan_milik_pengguna(cur, id_lahan, id_pengguna)
-        cur.execute(
-            """
-            UPDATE lahan
-            SET foto_url = %s, diperbarui_pada = now()
-            WHERE id = %s
-            RETURNING *
-            """,
-            (foto_url, id_lahan),
-        )
-        return {"lahan": row_to_dict(cur, cur.fetchone())}
 
 
 @router.delete("/{id_lahan}/foto")

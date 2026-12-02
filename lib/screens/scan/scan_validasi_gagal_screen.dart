@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../core/app_text.dart';
 import '../../core/app_theme.dart';
-import '../../widgets/ui_kit.dart';
 
 /// Enum jenis masalah scan.
 enum ScanProblemKind {
@@ -40,31 +39,29 @@ class ScanValidasiGagalScreen extends StatelessWidget {
   });
 
   String get _title => switch (kind) {
-        ScanProblemKind.imageTechnical => 'Kualitas Gambar Kurang',
-        ScanProblemKind.invalidLeaf => 'Input Tidak Valid',
-        ScanProblemKind.invalidFruit => 'Input Tidak Valid',
-        ScanProblemKind.inferenceError => 'Gagal Memproses Gambar',
-      };
+    ScanProblemKind.imageTechnical => 'Kualitas Gambar Kurang',
+    ScanProblemKind.invalidLeaf => 'Input Tidak Valid',
+    ScanProblemKind.invalidFruit => 'Input Tidak Valid',
+    ScanProblemKind.inferenceError => 'Gagal Memproses Gambar',
+  };
 
   String get _defaultMessage => switch (kind) {
-        ScanProblemKind.imageTechnical =>
-          'Gambar tidak memenuhi kualitas yang dibutuhkan. '
-              'Pastikan pencahayaan cukup, kamera fokus, dan gambar tidak buram.',
-        ScanProblemKind.invalidLeaf =>
-          'Input tidak valid. Pastikan gambar yang dimasukkan merupakan daun cabai.',
-        ScanProblemKind.invalidFruit =>
-          'Input tidak valid. Pastikan gambar yang dimasukkan merupakan buah cabai.',
-        ScanProblemKind.inferenceError =>
-          'Terjadi kesalahan saat memproses gambar. '
-              'Coba lagi atau gunakan gambar yang berbeda.',
-      };
+    ScanProblemKind.imageTechnical =>
+      'Gambar tidak memenuhi kualitas yang dibutuhkan. '
+          'Pastikan pencahayaan cukup, kamera fokus, dan gambar tidak buram.',
+    ScanProblemKind.invalidLeaf => 'Input tidak valid. Pastikan gambar yang dimasukkan merupakan daun cabai.',
+    ScanProblemKind.invalidFruit => 'Input tidak valid. Pastikan gambar yang dimasukkan merupakan buah cabai.',
+    ScanProblemKind.inferenceError =>
+      'Terjadi kesalahan saat memproses gambar. '
+          'Coba lagi atau gunakan gambar yang berbeda.',
+  };
 
   IconData get _icon => switch (kind) {
-        ScanProblemKind.imageTechnical => Icons.image_not_supported_rounded,
-        ScanProblemKind.invalidLeaf => Icons.block_rounded,
-        ScanProblemKind.invalidFruit => Icons.block_rounded,
-        ScanProblemKind.inferenceError => Icons.error_outline_rounded,
-      };
+    ScanProblemKind.imageTechnical => Icons.image_not_supported_rounded,
+    ScanProblemKind.invalidLeaf => Icons.block_rounded,
+    ScanProblemKind.invalidFruit => Icons.block_rounded,
+    ScanProblemKind.inferenceError => Icons.error_outline_rounded,
+  };
 
   @override
   Widget build(BuildContext context) {
