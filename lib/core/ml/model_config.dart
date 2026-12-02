@@ -6,31 +6,34 @@ class ModelConfig {
   ModelConfig._();
 
   // ──────────────────────────────────────────────────────────────────────────
-  // Model Klasifikasi Daun – MobileNetV2
+  // Model Deteksi Daun – YOLOv5n
   // ──────────────────────────────────────────────────────────────────────────
 
-  /// Path asset model daun (MobileNetV2).
-  static const String leafModelPath = 'assets/models/best.tflite';
+  /// Path asset model daun (YOLOv5n).
+  static const String leafModelPath = 'assets/models/yolov5n-daun.tflite';
 
   /// Ukuran input citra model daun [H, W].
-  static const int leafInputSize = 224;
+  static const int leafInputSize = 320;
 
-  /// Label kelas output model daun (urutan sesuai training).
+  /// Label kelas output model daun (urutan sesuai training YOLOv5n).
   static const List<String> leafLabels = [
-    'Leaf Curl',          // 0
-    'Bacterial Spot',     // 1
-    'Cercospora',         // 2
-    'Nutrition Deficiency', // 3
-    'White Spot',         // 4
-    'Healthy Leaf',       // 5
+    'Bacterial Spot',       // 0
+    'Cercospora',           // 1
+    'Healthy Leaf',         // 2
+    'Leaf Curl',            // 3
+    'Nutrition Deficiency', // 4
+    'White Spot',           // 5
   ];
 
   /// Jumlah kelas output model daun.
   static const int leafNumClasses = 6;
 
-  /// Threshold confidence untuk model daun (0–1).
-  /// Jika confidence di bawah ini, tampilkan peringatan.
+  /// Threshold confidence deteksi daun (objectness * class conf).
   static double leafConfidenceThreshold = 0.60;
+
+  /// Confidence minimal agar deteksi daun diproses (sebelum NMS).
+  /// Deteksi di bawah 60% (0.60) ditolak karena dianggap bukan daun cabai.
+  static double leafMinObjectConfidence = 0.60;
 
   // ──────────────────────────────────────────────────────────────────────────
   // Model Deteksi Buah – YOLOv5n
@@ -44,27 +47,27 @@ class ModelConfig {
 
   /// Label kelas output model buah (urutan sesuai training).
   static const List<String> fruitLabels = [
-    'Anthracnose',  // 0
-    'Fruit Fly',    // 1
-    'Fruit Rot',    // 2
+    'Anthracnose',   // 0
+    'Fruit Fly',     // 1
+    'Fruit Rot',     // 2
     'Healthy Fruit', // 3
   ];
 
   /// Jumlah kelas output model buah.
   static const int fruitNumClasses = 4;
 
-  /// Output shape YOLOv5n: [1, 6300, 9].
-  /// 9 = [cx, cy, w, h, obj_conf, class0, class1, class2, class3]
+  /// Jumlah anchor output YOLOv5n (shape [1, 6300, 5 + numClasses]).
   static const int yoloAnchors = 6300;
 
-  /// Threshold confidence deteksi (objectness * class conf).
-  static double fruitConfidenceThreshold = 0.35;
+  /// Threshold confidence deteksi buah (objectness * class conf).
+  static double fruitConfidenceThreshold = 0.60;
 
   /// Threshold IoU untuk Non-Maximum Suppression.
   static double nmsIouThreshold = 0.45;
 
-  /// Confidence minimal agar deteksi diproses (sebelum NMS).
-  static double fruitMinObjectConfidence = 0.25;
+  /// Confidence minimal agar deteksi buah diproses (sebelum NMS).
+  /// Deteksi di bawah 60% (0.60) ditolak karena dianggap bukan buah cabai.
+  static double fruitMinObjectConfidence = 0.60;
 
   // ──────────────────────────────────────────────────────────────────────────
   // Validasi kualitas gambar
@@ -81,4 +84,20 @@ class ModelConfig {
 
   /// Threshold Laplacian variance untuk blur. Di bawah ini = gambar buram.
   static const double minBlurVariance = 50.0;
+
+  // ──────────────────────────────────────────────────────────────────────────
+  // Gerbang plausibilitas objek (EKSPERIMENTAL)
+  // ──────────────────────────────────────────────────────────────────────────
+
+  /// Aktifkan gerbang heuristik: tolak gambar bila confidence tertinggi
+  /// model utama berada di bawah [chiliPlausibilityMinConfidence].
+  ///
+  /// Ini BUKAN model validasi objek cabai. Belum ada model khusus
+  /// cabai/bukan-cabai di project, sehingga gerbang ini sengaja
+  /// dinonaktifkan secara default agar tidak menolak gambar valid.
+  /// Aktifkan hanya setelah diuji dengan data nyata.
+  static bool chiliPlausibilityGateEnabled = false;
+
+  /// Confidence minimum agar gambar dianggap masih plausibel sebagai cabai.
+  static double chiliPlausibilityMinConfidence = 0.20;
 }

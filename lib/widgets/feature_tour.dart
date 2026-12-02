@@ -124,9 +124,22 @@ class FeatureTour {
     if (keys.isEmpty) return;
 
     register();
-    final showcaseView = ShowcaseView.get();
-    _dismissTourFromAnotherPage(showcaseView, pageKey);
     if (!await FeatureTourService.shouldShow(pageKey)) return;
+
+    final showcaseView = ShowcaseView.get();
+    final otherPageRunning =
+        showcaseView.isShowcaseRunning && _activePageKey != pageKey;
+    if (otherPageRunning) {
+      showcaseView.dismiss();
+      _clearActiveTour();
+      // Beri waktu overlay lama dibersihkan sebelum rangkaian baru dimulai.
+      // Tanpa jeda ini, startShowCase bisa bentrok dengan overlay yang sedang
+      // ditutup dan tombol Next pada langkah pertama tidak merespons.
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+
+    // Selama menunggu, halaman lain bisa saja sudah memulai tour. Jangan rebut.
+    if (showcaseView.isShowcaseRunning || _activePageKey != null) return;
 
     // Setiap permintaan baru membatalkan callback penantian dari halaman lama.
     final generation = ++_generation;
@@ -139,18 +152,6 @@ class FeatureTour {
       keys: keys,
       generation: generation,
     );
-  }
-
-  static void _dismissTourFromAnotherPage(
-    ShowcaseView showcaseView,
-    String pageKey,
-  ) {
-    if (!showcaseView.isShowcaseRunning) return;
-    if (_activePageKey == pageKey) return;
-
-    showcaseView.dismiss();
-    _generation++;
-    _clearActiveTour();
   }
 
   static void _configureTooltipActions(
@@ -213,6 +214,9 @@ class FeatureTour {
         generation: generation,
       );
     });
+    // addPostFrameCallback saja tidak meminta frame baru. Tanpa ini, saat layar
+    // sedang diam (tidak ada animasi), callback bisa tertunda lama.
+    WidgetsBinding.instance.scheduleFrame();
   }
 
   static void _startWhenTargetsReady({
@@ -231,6 +235,9 @@ class FeatureTour {
         _activeGeneration = generation;
         showcaseView.startShowCase(keys);
       } else if (attempt < _maxRenderAttempts) {
+        // Pastikan ada frame berikutnya supaya percobaan ulang benar-benar
+        // berjalan meski layar sedang tidak beranimasi.
+        WidgetsBinding.instance.scheduleFrame();
         _startWhenTargetsReady(
           pageKey: pageKey,
           keys: keys,

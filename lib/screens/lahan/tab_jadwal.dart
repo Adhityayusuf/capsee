@@ -1,15 +1,16 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:showcaseview/showcaseview.dart';
 
-import '../../core/app_colors.dart';
 import '../../core/app_text.dart';
 import '../../core/app_theme.dart';
 import '../../services/services.dart';
+import '../../widgets/feature_tour.dart';
 import '../../widgets/popup_notifikasi.dart';
 import '../../widgets/ui_kit.dart';
-import '../../widgets/feature_tour.dart';
 
 const _namaBulan = [
   'Januari',
@@ -26,11 +27,18 @@ const _namaBulan = [
   'Desember',
 ];
 
+const _namaHari = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+
 String _formatTanggalPanjang(DateTime date) =>
     '${date.day} ${_namaBulan[date.month - 1]} ${date.year}';
 
 DateTime _tanggalSaja(DateTime date) =>
     DateTime(date.year, date.month, date.day);
+
+String _dua(int nilai) => nilai.toString().padLeft(2, '0');
+
+String _formatJam(DateTime? waktu) =>
+    waktu == null ? '-' : '${_dua(waktu.hour)}:${_dua(waktu.minute)}';
 
 class _AdditionalSchedule {
   const _AdditionalSchedule({
@@ -48,6 +56,27 @@ class _AdditionalSchedule {
   final String status;
 }
 
+/// Jenis agenda yang tampil di dalam satu kartu hari.
+enum _AgendaJenis { siram, pupuk, kegiatan }
+
+class _AgendaItem {
+  const _AgendaItem({
+    required this.jenis,
+    required this.judul,
+    this.id,
+    this.catatan = '',
+    this.status = 'pending',
+  });
+
+  final _AgendaJenis jenis;
+  final String judul;
+  final String? id;
+  final String catatan;
+  final String status;
+
+  bool get selesai => status == 'selesai';
+}
+
 class TabJadwal extends StatefulWidget {
   final String idLahan;
 
@@ -57,53 +86,92 @@ class TabJadwal extends StatefulWidget {
   State<TabJadwal> createState() => _TabJadwalState();
 }
 
-class _TabJadwalState extends State<TabJadwal> {
-  bool hematAir = true;
-  bool showPupukOptions = false;
+class _TabJadwalState extends State<TabJadwal> with WidgetsBindingObserver {
   bool activitySaved = false;
   bool syncing = false;
-  String selectedPupuk = 'npk';
-  final Map<DateTime, Map<int, String>> _scheduleStatuses = {};
   final List<_AdditionalSchedule> _additionalSchedules = [];
   DateTime? _expandedScheduleDate;
+  bool _tampilkanTerlewat = false;
   Timer? _midnightTimer;
 
-  // ── State backend (jadwal asli per lahan) ──
+  // ── State jadwal dari backend ──
   bool _backendLoading = true;
   String? _backendError;
+  String? _backendPesanOffline;
+  bool _backendDariCache = false;
+  DateTime? _backendCacheAt;
   List<Map<String, dynamic>> _siramList = [];
   List<Map<String, dynamic>> _pupukList = [];
+
+  // ── State prakiraan cuaca 14 hari ──
+  Map<String, dynamic>? _cuacaData;
+  Map<DateTime, Map<String, dynamic>> _prakiraanPerHari = {};
+  bool _cuacaLoading = true;
+  String? _cuacaError;
+  String? _cuacaPesanOffline;
+  bool _cuacaDariCache = false;
+  DateTime? _cuacaCacheAt;
+
   final GlobalKey _scheduleTourKey = GlobalKey();
   final GlobalKey _weatherScheduleTourKey = GlobalKey();
   bool _scheduleTourScheduled = false;
 
-  final Map<String, Map<String, String>> pupukData = {
-    'npk': {
-      'name': 'NPK Mutiara 16-16-16 + Kalsium Nitrat (CNG)',
-      'desc':
-          'Sangat direkomendasikan pada petak fase pembuahan aktif untuk mempertebal dinding sel pericarp buah cabai, mencegah penyakit patek (antraknosa), dan menekan kerontokan bunga.',
-      'dose': '5 gram / tanaman (250 ml larutan / lubang mulsa)',
-    },
-    'poc': {
-      'name': 'Pupuk Organik Cair (POC) Urin Kelinci & Asam Humat',
-      'desc':
-          'Menggemburkan tanah mulsa, merangsang perakaran baru, dan menyediakan nitrogen organik.',
-      'dose': '10 ml POC + 2 gr Asam Humat / Liter air (300 ml / lubang)',
-    },
-    'mkp': {
-      'name': 'MKP (Mono Kalium Fosfat) + Gandasil B',
-      'desc':
-          'Diformulasikan untuk memaksimalkan akumulasi gula pada buah cabai, mempercepat rona merah panen, dan memperkokoh tangkai buah.',
-      'dose': '3 gram / Liter air disemprotkan merata pada daun',
-    },
-  };
+  String get _cacheCuacaKey => 'cuaca_cache_${widget.idLahan}';
+  String get _cacheJadwalKey => 'jadwal_cache_${widget.idLahan}';
+
+  bool get _sedangMemuat => _cuacaLoading || _backendLoading;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     FeatureTour.register();
     _scheduleMidnightRefresh();
     _loadBackend();
+    _loadCuaca();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _midnightTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Saat aplikasi dibuka lagi (mis. besok pagi), prakiraan 14 hari bergeser
+    // sehingga tanggal yang tadinya "di luar prakiraan" ikut terisi cuaca.
+    if (state == AppLifecycleState.resumed && !_sedangMemuat) {
+      _muatUlangSemua();
+    }
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // Muat data
+  // ─────────────────────────────────────────────────────────────
+
+  Future<void> _muatUlangSemua({bool beriUmpanBalik = false}) async {
+    if (syncing) return;
+    setState(() => syncing = true);
+    await Future.wait([_loadBackend(), _loadCuaca()]);
+    if (!mounted) return;
+    setState(() => syncing = false);
+    if (!beriUmpanBalik) return;
+    if (_backendError != null) {
+      showErrorPopup(context, 'Gagal memperbarui jadwal: $_backendError');
+    } else if (_cuacaError != null) {
+      showSuccessPopup(
+        context,
+        'Jadwal sudah diperbarui, tetapi cuaca gagal dimuat.',
+      );
+    } else {
+      final jumlah = _tanggalBerkegiatan().length;
+      showSuccessPopup(
+        context,
+        'Jadwal diperbarui • $jumlah kartu jadwal berikutnya.',
+      );
+    }
   }
 
   Future<void> _loadBackend() async {
@@ -129,53 +197,192 @@ class _TabJadwalState extends State<TabJadwal> {
         getJadwalKegiatan(widget.idLahan),
       ]);
       if (!mounted) return;
-      final kegiatan = (results[2] as List<Map<String, dynamic>>)
-          .map(
-            (e) => _AdditionalSchedule(
-              id: e['id'] as String?,
-              name: (e['nama_kegiatan'] ?? 'Kegiatan').toString(),
-              date:
-                  DateTime.tryParse((e['tanggal_jadwal'] ?? '').toString()) ??
-                  DateTime.now(),
-              description: (e['deskripsi'] ?? '').toString(),
-              status: (e['status'] ?? 'pending').toString(),
-            ),
-          )
-          .toList();
+      final kegiatan = _petakanKegiatan(results[2]);
       setState(() {
-        _siramList = results[0] as List<Map<String, dynamic>>;
-        _pupukList = results[1] as List<Map<String, dynamic>>;
+        _siramList = results[0];
+        _pupukList = results[1];
         _additionalSchedules
           ..clear()
           ..addAll(kegiatan);
         _backendLoading = false;
+        _backendError = null;
+        _backendPesanOffline = null;
+        _backendDariCache = false;
+        _backendCacheAt = DateTime.now();
       });
-      _scheduleTour();
+      await _simpanCache(_cacheJadwalKey, {
+        'at': DateTime.now().toIso8601String(),
+        'siram': results[0],
+        'pupuk': results[1],
+        'kegiatan': results[2],
+      });
     } catch (e) {
+      final cache = await _bacaCache(_cacheJadwalKey);
+      if (!mounted) return;
+      if (cache != null) {
+        setState(() {
+          _siramList = _daftarPeta(cache['siram']);
+          _pupukList = _daftarPeta(cache['pupuk']);
+          _additionalSchedules
+            ..clear()
+            ..addAll(_petakanKegiatan(cache['kegiatan']));
+          _backendLoading = false;
+          _backendError = null;
+          _backendPesanOffline = pesanError(e);
+          _backendDariCache = true;
+          _backendCacheAt = DateTime.tryParse(
+            (cache['at'] ?? '').toString(),
+          );
+        });
+      } else {
+        setState(() {
+          _backendLoading = false;
+          _backendError = pesanError(e);
+        });
+      }
+    }
+    _scheduleTour();
+  }
+
+  Future<void> _loadCuaca() async {
+    if (widget.idLahan.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _cuacaLoading = false;
+          _cuacaError = 'ID lahan tidak tersedia.';
+        });
+      }
+      return;
+    }
+    if (mounted) {
+      setState(() {
+        _cuacaLoading = true;
+        _cuacaError = null;
+      });
+    }
+    try {
+      final data = await getCuacaLahan(widget.idLahan);
       if (!mounted) return;
       setState(() {
-        _backendLoading = false;
-        _backendError = e.toString();
+        _cuacaData = data;
+        _prakiraanPerHari = _susunPrakiraan(data);
+        _cuacaLoading = false;
+        _cuacaError = null;
+        _cuacaPesanOffline = null;
+        _cuacaDariCache = false;
+        _cuacaCacheAt = DateTime.now();
       });
+      await _simpanCache(_cacheCuacaKey, {
+        'at': DateTime.now().toIso8601String(),
+        'data': data,
+      });
+    } catch (e) {
+      final cache = await _bacaCache(_cacheCuacaKey);
+      if (!mounted) return;
+      final data = cache?['data'];
+      if (data is Map) {
+        final salinan = Map<String, dynamic>.from(data);
+        setState(() {
+          _cuacaData = salinan;
+          _prakiraanPerHari = _susunPrakiraan(salinan);
+          _cuacaLoading = false;
+          _cuacaError = null;
+          _cuacaPesanOffline = pesanError(e);
+          _cuacaDariCache = true;
+          _cuacaCacheAt = DateTime.tryParse((cache?['at'] ?? '').toString());
+        });
+      } else {
+        setState(() {
+          _cuacaLoading = false;
+          _cuacaError = pesanError(e);
+        });
+      }
+    }
+    _scheduleTour();
+  }
+
+  List<_AdditionalSchedule> _petakanKegiatan(dynamic data) {
+    return ((data as List?) ?? const [])
+        .whereType<Map>()
+        .map(
+          (e) => _AdditionalSchedule(
+            id: e['id'] as String?,
+            name: (e['nama_kegiatan'] ?? 'Kegiatan').toString(),
+            date:
+                DateTime.tryParse((e['tanggal_jadwal'] ?? '').toString()) ??
+                DateTime.now(),
+            description: (e['deskripsi'] ?? '').toString(),
+            status: (e['status'] ?? 'pending').toString(),
+          ),
+        )
+        .toList();
+  }
+
+  List<Map<String, dynamic>> _daftarPeta(dynamic data) {
+    return ((data as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+  }
+
+  Map<DateTime, Map<String, dynamic>> _susunPrakiraan(
+    Map<String, dynamic>? data,
+  ) {
+    final hasil = <DateTime, Map<String, dynamic>>{};
+    final daftar = (data?['prakiraan'] as List?) ?? const [];
+    for (final item in daftar.whereType<Map>()) {
+      final peta = Map<String, dynamic>.from(item);
+      final tanggal = _tanggalDari(peta['waktu_lokal']);
+      if (tanggal != null) hasil[tanggal] = peta;
+    }
+    return hasil;
+  }
+
+  DateTime? _tanggalDari(dynamic nilai) {
+    final teks = nilai?.toString() ?? '';
+    if (teks.isEmpty) return null;
+    final parsed = DateTime.tryParse(teks);
+    return parsed == null ? null : _tanggalSaja(parsed);
+  }
+
+  Future<Map<String, dynamic>?> _bacaCache(String key) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(key);
+      if (raw == null || raw.isEmpty) return null;
+      final decoded = jsonDecode(raw);
+      return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _simpanCache(String key, Map<String, dynamic> isi) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(key, jsonEncode(isi));
+    } catch (e) {
+      debugPrint('Gagal menyimpan cache $key: $e');
     }
   }
 
   void _scheduleTour() {
     if (_scheduleTourScheduled) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _scheduleTourScheduled) return;
+      // Tunggu cuaca & jadwal selesai dimuat. Kalau tour dimulai saat masih
+      // ada setState dari pemuatan data, overlay bisa dibangun ulang di tengah
+      // animasi sehingga tombol "Next" berhenti merespons.
+      if (_cuacaLoading || _backendLoading) return;
       _scheduleTourScheduled = true;
-      await FeatureTour.start(
-        pageKey: 'jadwal',
-        keys: [_weatherScheduleTourKey, _scheduleTourKey],
-      );
+      Future<void>.delayed(const Duration(milliseconds: 300), () async {
+        if (!mounted) return;
+        await FeatureTour.start(
+          pageKey: 'jadwal',
+          keys: [_weatherScheduleTourKey, _scheduleTourKey],
+        );
+      });
     });
-  }
-
-  @override
-  void dispose() {
-    _midnightTimer?.cancel();
-    super.dispose();
   }
 
   DateTime _dateOnly(DateTime date) =>
@@ -186,7 +393,9 @@ class _TabJadwalState extends State<TabJadwal> {
     final nextMidnight = DateTime(now.year, now.month, now.day + 1);
     _midnightTimer = Timer(nextMidnight.difference(now), () {
       if (!mounted) return;
-      setState(() {});
+      // Lewat tengah malam: muat ulang supaya jendela prakiraan 14 hari
+      // bergeser dan jadwal yang habis langsung diisi lagi.
+      _muatUlangSemua();
       _scheduleMidnightRefresh();
     });
   }
@@ -199,179 +408,1075 @@ class _TabJadwalState extends State<TabJadwal> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _plotInfo(),
-          Showcase(
-            key: _weatherScheduleTourKey,
-            title: 'Cuaca dan jadwal mingguan',
-            description:
-                'Perhatikan informasi cuaca dan jadwal perawatan untuk menentukan kegiatan kebun.',
-            child: _wateringSection(),
-          ),
+          const SizedBox(height: 12),
+          _jadwalCuacaSection(),
           const SizedBox(height: 16),
           Showcase(
             key: _scheduleTourKey,
-            title: 'Jadwal lahan',
+            title: 'Catat realisasi',
             description:
-                'Lihat jadwal penyiraman, pemupukan, dan kegiatan yang tersimpan untuk lahan ini.',
-            child: _backendSection(),
+                'Catat kegiatan yang sudah dikerjakan dan perbarui cuaca '
+                'serta jadwal kapan saja.',
+            child: _actions(),
           ),
-          const SizedBox(height: 16),
-          _actions(),
         ],
       ),
     );
   }
 
-  Widget _backendSection() {
+  // ─────────────────────────────────────────────────────────────
+  // Kartu utama: cuaca + seluruh agenda per hari (satu kartu)
+  // ─────────────────────────────────────────────────────────────
+
+  Widget _jadwalCuacaSection() {
     final p = context.palette;
+    final hariIni = _dateOnly(DateTime.now());
+    final cuacaHariIni = _prakiraanPerHari[hariIni];
+    final adaCache = _cuacaDariCache || _backendDariCache;
+    // Hanya tampilkan hari yang punya agenda. Backend menjaga minimal 14 hari
+    // berkegiatan sesuai interval lahan, jadi tanggalnya bisa melewati 14
+    // hari (prakiraan cuaca hanya tersedia untuk 14 hari pertama).
+    final hariBerkegiatan = _tanggalBerkegiatan();
+
     return CapseeCard(
-      padding: const EdgeInsets.all(AppSpace.tile),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Showcase(
+            key: _weatherScheduleTourKey,
+            title: 'Jadwal & cuaca berikutnya',
+            description:
+                'Setiap hari menampilkan prakiraan cuaca dan seluruh agenda '
+                'siram, pupuk, serta kegiatan lahan. Ketuk hari untuk detail.',
+            child: SectionHeader(
+              icon: Icons.event_available_rounded,
+              title: 'Jadwal & Cuaca',
+              subtitle: '14 jadwal berikutnya • hanya hari berkegiatan',
+              trailing: IconButton(
+                tooltip: 'Perbarui cuaca & jadwal',
+                visualDensity: VisualDensity.compact,
+                onPressed: _sedangMemuat ? null : () => _muatUlangSemua(),
+                icon: _sedangMemuat
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Icon(Icons.refresh_rounded, color: p.primary),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          _ringkasanHariIni(cuacaHariIni),
+          const SizedBox(height: 10),
           Row(
             children: [
               Expanded(
                 child: Text(
-                  'Jadwal Lahan (Server)',
-                  style: AppText.subtitle(context),
+                  'Prakiraan & agenda harian',
+                  style: AppText.micro(
+                    context,
+                    color: p.subtitle,
+                  ).copyWith(fontWeight: FontWeight.w700),
                 ),
               ),
-              IconButton(
-                tooltip: 'Muat ulang jadwal',
-                visualDensity: VisualDensity.compact,
-                icon: Icon(Icons.refresh, color: p.primary),
-                onPressed: _backendLoading ? null : _loadBackend,
+              FilledButton.icon(
+                onPressed: _showAddScheduleDialog,
+                style: FilledButton.styleFrom(
+                  backgroundColor: p.primary,
+                  foregroundColor: p.onPrimary,
+                  minimumSize: const Size(0, 36),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  textStyle: AppText.micro(
+                    context,
+                    color: p.onPrimary,
+                  ).copyWith(fontWeight: FontWeight.w700),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppSpace.radiusTile),
+                  ),
+                ),
+                icon: const Icon(Icons.add_rounded, size: 17),
+                label: const Text('Tambah'),
               ),
             ],
           ),
-          const Divider(height: 20, thickness: 1),
-          if (_backendLoading)
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.symmetric(vertical: 16),
-                child: CircularProgressIndicator(strokeWidth: 2),
+          if (adaCache) _offlineNotice(),
+          _terlewatSection(_agendaTerlewat()),
+          if (_cuacaLoading && _cuacaData == null && _backendLoading)
+            _skeletonHari()
+          else ...[
+            if (_cuacaError != null && _cuacaData == null)
+              _errorBox('Cuaca tidak tersedia', _cuacaError!, _loadCuaca),
+            if (_backendError != null)
+              _errorBox(
+                'Jadwal lahan tidak tersedia',
+                _backendError!,
+                _loadBackend,
               ),
-            )
-          else if (_backendError != null)
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            for (final tanggal in hariBerkegiatan) _hariTile(tanggal),
+            if (hariBerkegiatan.isEmpty) _kosongHari(),
+            const SizedBox(height: 6),
+            Row(
               children: [
-                Text(
-                  'Gagal memuat jadwal: $_backendError',
-                  style: AppText.bodySm(context, color: p.error),
+                Icon(
+                  Icons.cloud_outlined,
+                  size: 13,
+                  color: p.hint,
                 ),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: _loadBackend,
-                  icon: const Icon(Icons.refresh, size: 16),
-                  label: const Text('Coba lagi'),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    'Sumber cuaca: ${_cuacaData?['sumber'] ?? 'Open-Meteo'}'
+                    '${_cuacaCacheAt != null && !_cuacaDariCache ? ' • diperbarui ${_formatJam(_cuacaCacheAt)}' : ''}',
+                    style: AppText.micro(context, color: p.hint),
+                  ),
                 ),
               ],
-            )
-          else ...[
-            _backendGroupTitle(
-              'Penyiraman (${_siramList.where((e) => e['status'] != 'selesai').length} pending)',
             ),
-            if (_siramList.isEmpty)
-              Text('Belum ada jadwal siram.', style: AppText.bodySm(context)),
-            for (final j in _siramList.take(5))
-              _backendTile(
-                icon: Icons.water_drop,
-                title: 'Siram • ${(j['tanggal_jadwal'] ?? '-').toString()}',
-                subtitle: 'Status: ${(j['status'] ?? '-').toString()}',
-                status: (j['status'] ?? '').toString(),
-                onSelesai: (j['status'] ?? '') == 'selesai'
-                    ? null
-                    : () => _selesaikanSiram((j['id'] ?? '').toString()),
-              ),
-            const SizedBox(height: 8),
-            _backendGroupTitle(
-              'Pemupukan (${_pupukList.where((e) => e['status'] != 'selesai').length} pending)',
-            ),
-            if (_pupukList.isEmpty)
-              Text('Belum ada jadwal pupuk.', style: AppText.bodySm(context)),
-            for (final j in _pupukList.take(5))
-              _backendTile(
-                icon: Icons.science,
-                title:
-                    'Pupuk • ${(j['tanggal_jadwal'] ?? '-').toString()}${j['jenis_pupuk'] != null ? ' • ${j['jenis_pupuk']}' : ''}',
-                subtitle: 'Status: ${(j['status'] ?? '-').toString()}',
-                status: (j['status'] ?? '').toString(),
-                onSelesai: (j['status'] ?? '') == 'selesai'
-                    ? null
-                    : () => _selesaikanPupuk((j['id'] ?? '').toString()),
-              ),
           ],
         ],
       ),
     );
   }
 
-  Widget _backendGroupTitle(String text) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4, top: 4),
-      child: Text(
-        text,
-        style: AppText.caption(context).copyWith(fontWeight: FontWeight.w700),
-      ),
-    );
-  }
-
-  Widget _backendTile({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required String status,
-    VoidCallback? onSelesai,
-  }) {
+  Widget _ringkasanHariIni(Map<String, dynamic>? cuaca) {
     final p = context.palette;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final hujan = _peluangHujan(cuaca);
+    final suhu = cuaca?['suhu'];
+    final deskripsi = (cuaca?['cuaca'] ?? 'Memuat cuaca…').toString();
+    final max = cuaca?['suhu_max'];
+    final min = cuaca?['suhu_min'];
+
     return Container(
-      margin: const EdgeInsets.only(top: 8),
-      padding: const EdgeInsets.all(AppSpace.tile),
+      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: p.surfaceAlt,
-        borderRadius: BorderRadius.circular(AppSpace.radiusTile),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: isDark
+              ? const [Color(0xFF15352A), Color(0xFF10261E)]
+              : const [Color(0xFFE9FFF4), Color(0xFFDCFCE7)],
+        ),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: p.accent.withValues(alpha: .22)),
       ),
       child: Row(
         children: [
-          Icon(icon, size: 18, color: p.primary),
-          const SizedBox(width: 8),
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: p.surface.withValues(alpha: .85),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(_ikonCuaca(cuaca), color: p.accent, size: 23),
+          ),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  title,
+                  suhu == null ? deskripsi : '$suhu°C • $deskripsi',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.bodySm(
+                    context,
+                    color: p.title,
+                  ).copyWith(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  cuaca == null
+                      ? 'Menunggu data Open-Meteo…'
+                      : 'Hari ini • ${max ?? '-'}° / ${min ?? '-'}°'
+                            ' • ${hujan ?? '-'}% hujan',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.micro(context, color: p.subtitle),
+                ),
+              ],
+            ),
+          ),
+          if (hujan != null && hujan >= 60)
+            Padding(
+              padding: const EdgeInsets.only(left: 6),
+              child: Tooltip(
+                message: 'Risiko hujan tinggi',
+                child: Icon(
+                  Icons.warning_amber_rounded,
+                  size: 18,
+                  color: p.error,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _hariTile(DateTime tanggal) {
+    final p = context.palette;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cuaca = _prakiraanPerHari[tanggal];
+    final agenda = _agendaPada(tanggal);
+    final isToday = tanggal == _dateOnly(DateTime.now());
+    final isExpanded = _expandedScheduleDate == tanggal;
+    final belum = agenda.where((e) => !e.selesai).length;
+    final peluang = _peluangHujan(cuaca);
+    final risiko =
+        (peluang ?? 0) >= 60 || (_curahHujan(cuaca) ?? 0) >= 10;
+
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      decoration: BoxDecoration(
+        color: isExpanded
+            ? p.surfaceAlt
+            : isToday
+            ? p.accentSoft.withValues(alpha: isDark ? .55 : .6)
+            : p.surfaceAlt.withValues(alpha: isDark ? .45 : .55),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isExpanded || isToday
+              ? p.accent.withValues(alpha: .35)
+              : p.border.withValues(alpha: .6),
+        ),
+      ),
+      child: Column(
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () {
+              setState(() {
+                _expandedScheduleDate = isExpanded ? null : tanggal;
+              });
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+              child: Row(
+                children: [
+                  _tanggalChip(tanggal, isToday),
+                  const SizedBox(width: 9),
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: p.surface,
+                      borderRadius: BorderRadius.circular(11),
+                      border: Border.all(
+                        color: p.border.withValues(alpha: .7),
+                      ),
+                    ),
+                    child: Icon(
+                      _ikonCuaca(cuaca),
+                      size: 19,
+                      color: cuaca == null ? p.hint : p.accent,
+                    ),
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                cuaca == null
+                                    ? 'Di luar prakiraan cuaca'
+                                    : (cuaca['cuaca'] ?? '-').toString(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppText.bodySm(
+                                  context,
+                                  color: p.title,
+                                ).copyWith(fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                            if (risiko)
+                              Padding(
+                                padding: const EdgeInsets.only(left: 4),
+                                child: Tooltip(
+                                  message: 'Risiko hujan',
+                                  child: Icon(
+                                    Icons.warning_amber_rounded,
+                                    size: 14,
+                                    color: p.error,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          _subjudulHari(cuaca, agenda, belum),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.micro(
+                            context,
+                            color: risiko ? p.error : p.subtitle,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    isExpanded
+                        ? Icons.keyboard_arrow_up_rounded
+                        : Icons.keyboard_arrow_down_rounded,
+                    color: p.subtitle,
+                    size: 20,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (isExpanded)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _cuacaDetail(cuaca),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Agenda ${_namaHari[tanggal.weekday - 1]}, '
+                          '${_dua(tanggal.day)} '
+                          '${_namaBulan[tanggal.month - 1]}',
+                          style: AppText.micro(
+                            context,
+                            color: p.subtitle,
+                          ).copyWith(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: () => _showAddScheduleDialog(tanggal),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(0, 32),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                        ),
+                        icon: const Icon(Icons.add_rounded, size: 15),
+                        label: const Text('Tambah'),
+                      ),
+                    ],
+                  ),
+                  if (agenda.isEmpty)
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 12,
+                      ),
+                      decoration: BoxDecoration(
+                        color: p.surface,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: p.border.withValues(alpha: .7),
+                        ),
+                      ),
+                      child: Text(
+                        'Belum ada agenda untuk hari ini.',
+                        style: AppText.caption(context),
+                      ),
+                    )
+                  else
+                    for (final item in agenda) _agendaTile(item),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  String _subjudulHari(
+    Map<String, dynamic>? cuaca,
+    List<_AgendaItem> agenda,
+    int belum,
+  ) {
+    final bagian = <String>[];
+    final max = cuaca?['suhu_max'];
+    final min = cuaca?['suhu_min'];
+    if (max != null && min != null) bagian.add('$max° / $min°');
+    final peluang = _peluangHujan(cuaca);
+    if (peluang != null) bagian.add('$peluang% hujan');
+    if (agenda.isEmpty) {
+      bagian.add('tidak ada agenda');
+    } else {
+      bagian.add('${agenda.length} agenda');
+      if (belum > 0) bagian.add('$belum belum');
+    }
+    return bagian.join(' • ');
+  }
+
+  Widget _tanggalChip(DateTime tanggal, bool isToday) {
+    final p = context.palette;
+    return Container(
+      width: 40,
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      decoration: BoxDecoration(
+        color: isToday ? p.primary : p.surface,
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: isToday ? p.primary : p.border),
+      ),
+      child: Column(
+        children: [
+          Text(
+            _namaHari[tanggal.weekday - 1],
+            style: AppText.micro(
+              context,
+              color: isToday ? p.onPrimary : p.subtitle,
+            ).copyWith(fontWeight: FontWeight.w700),
+          ),
+          Text(
+            _dua(tanggal.day),
+            style: AppText.bodySm(
+              context,
+              color: isToday ? p.onPrimary : p.title,
+            ).copyWith(fontWeight: FontWeight.w800),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _cuacaDetail(Map<String, dynamic>? cuaca) {
+    final p = context.palette;
+    if (cuaca == null) {
+      return Text(
+        'Tanggal ini di luar jangkauan prakiraan 14 hari. '
+        'Cuaca akan muncul otomatis saat tanggalnya masuk jendela prakiraan.',
+        style: AppText.caption(context),
+      );
+    }
+    final peringatan = _peringatanCuaca(cuaca);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            _infoChip(
+              Icons.thermostat_rounded,
+              '${cuaca['suhu_max'] ?? cuaca['suhu'] ?? '-'}° / '
+              '${cuaca['suhu_min'] ?? '-'}°',
+            ),
+            _infoChip(
+              Icons.water_drop_outlined,
+              '${_peluangHujan(cuaca) ?? '-'}% hujan',
+            ),
+            _infoChip(Icons.air_rounded, '${_angin(cuaca)} km/j'),
+            _infoChip(
+              Icons.opacity_rounded,
+              '${_curahHujan(cuaca)?.toStringAsFixed(1) ?? '-'} mm',
+            ),
+            if (cuaca['kelembapan'] != null)
+              _infoChip(
+                Icons.thermostat_auto_rounded,
+                '${cuaca['kelembapan']}% RH',
+              ),
+          ],
+        ),
+        if (peringatan != null) ...[
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+            decoration: BoxDecoration(
+              color: p.error.withValues(alpha: .08),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: p.error.withValues(alpha: .25)),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.warning_amber_rounded,
+                  size: 16,
+                  color: p.error,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    peringatan,
+                    style: AppText.caption(
+                      context,
+                      color: p.error,
+                    ).copyWith(fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _infoChip(IconData icon, String label) {
+    final p = context.palette;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      decoration: BoxDecoration(
+        color: p.surface,
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(color: p.border.withValues(alpha: .7)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: p.subtitle),
+          const SizedBox(width: 4),
+          Text(label, style: AppText.micro(context, color: p.title)),
+        ],
+      ),
+    );
+  }
+
+  String? _peringatanCuaca(Map<String, dynamic> cuaca) {
+    final curah = _curahHujan(cuaca) ?? 0;
+    final peluang = _peluangHujan(cuaca) ?? 0;
+    if (curah >= 20) {
+      return 'Curah hujan tinggi (${curah.toStringAsFixed(1)} mm). '
+          'Tunda pemupukan dan kurangi penyiraman.';
+    }
+    if (peluang >= 70) {
+      return 'Peluang hujan $peluang%. Pertimbangkan menunda penyiraman.';
+    }
+    if (curah >= 10) {
+      return 'Hujan ${curah.toStringAsFixed(1)} mm diprakirakan turun. '
+          'Siapkan drainase bedengan.';
+    }
+    if (peluang >= 40) {
+      return 'Ada peluang hujan $peluang%. Pantau kondisi tanah sebelum menyiram.';
+    }
+    return null;
+  }
+
+  int? _peluangHujan(Map<String, dynamic>? cuaca) {
+    final nilai = cuaca?['kemungkinan_hujan_persen'];
+    if (nilai is num) return nilai.toInt();
+    if (cuaca?['kemungkinan_hujan'] == true) return 100;
+    return null;
+  }
+
+  double? _curahHujan(Map<String, dynamic>? cuaca) {
+    final nilai = cuaca?['curah_hujan_mm'];
+    return nilai is num ? nilai.toDouble() : null;
+  }
+
+  String _angin(Map<String, dynamic>? cuaca) {
+    final nilai = cuaca?['kecepatan_angin'];
+    if (nilai is! num) return '-';
+    return nilai % 1 == 0
+        ? nilai.toStringAsFixed(0)
+        : nilai.toStringAsFixed(1);
+  }
+
+  IconData _ikonCuaca(Map<String, dynamic>? cuaca) {
+    final nama = (cuaca?['ikon'] ?? '').toString();
+    switch (nama) {
+      case 'wb_sunny_rounded':
+        return Icons.wb_sunny_rounded;
+      case 'cloud_rounded':
+        return Icons.cloud_rounded;
+      case 'fog_rounded':
+        return Icons.foggy;
+      case 'rainy_rounded':
+        return Icons.water_drop_rounded;
+      case 'ac_unit_rounded':
+        return Icons.ac_unit_rounded;
+      case 'shower_rounded':
+        return Icons.grain_rounded;
+      case 'thunderstorm_rounded':
+        return Icons.thunderstorm_rounded;
+    }
+    final teks = (cuaca?['cuaca'] ?? '').toString().toLowerCase();
+    if (teks.contains('petir') || teks.contains('badai')) {
+      return Icons.thunderstorm_rounded;
+    }
+    if (teks.contains('hujan')) return Icons.water_drop_rounded;
+    if (teks.contains('awan') ||
+        teks.contains('mendung') ||
+        teks.contains('kabut')) {
+      return Icons.cloud_rounded;
+    }
+    return Icons.wb_sunny_rounded;
+  }
+
+  /// Tanggal (>= hari ini) yang punya agenda, urut dari yang terdekat.
+  /// Backend menjaga minimal 14 hari berkegiatan sesuai interval lahan.
+  List<DateTime> _tanggalBerkegiatan() {
+    final hariIni = _dateOnly(DateTime.now());
+    final tanggal = <DateTime>{};
+
+    void tambah(dynamic nilai) {
+      final hasil = _tanggalDari(nilai);
+      if (hasil != null && !hasil.isBefore(hariIni)) tanggal.add(hasil);
+    }
+
+    for (final jadwal in _siramList) {
+      tambah(jadwal['tanggal_jadwal']);
+    }
+    for (final jadwal in _pupukList) {
+      tambah(jadwal['tanggal_jadwal']);
+    }
+    for (final kegiatan in _additionalSchedules) {
+      final hasil = _dateOnly(kegiatan.date);
+      if (!hasil.isBefore(hariIni)) tanggal.add(hasil);
+    }
+    return tanggal.toList()..sort();
+  }
+
+  List<_AgendaItem> _agendaPada(DateTime tanggal) {
+    final hasil = <_AgendaItem>[];
+    for (final jadwal in _siramList) {
+      if (_tanggalDari(jadwal['tanggal_jadwal']) != tanggal) continue;
+      hasil.add(
+        _AgendaItem(
+          jenis: _AgendaJenis.siram,
+          id: (jadwal['id'] ?? '').toString(),
+          judul: 'Penyiraman',
+          catatan: 'Jadwal siram lahan',
+          status: (jadwal['status'] ?? 'pending').toString(),
+        ),
+      );
+    }
+    for (final jadwal in _pupukList) {
+      if (_tanggalDari(jadwal['tanggal_jadwal']) != tanggal) continue;
+      final jenis = (jadwal['jenis_pupuk'] ?? '').toString().trim();
+      hasil.add(
+        _AgendaItem(
+          jenis: _AgendaJenis.pupuk,
+          id: (jadwal['id'] ?? '').toString(),
+          judul: jenis.isEmpty ? 'Pemupukan' : 'Pemupukan • $jenis',
+          catatan: 'Jadwal pupuk & nutrisi',
+          status: (jadwal['status'] ?? 'pending').toString(),
+        ),
+      );
+    }
+    for (final kegiatan in _additionalSchedules) {
+      if (_dateOnly(kegiatan.date) != tanggal) continue;
+      hasil.add(
+        _AgendaItem(
+          jenis: _AgendaJenis.kegiatan,
+          id: kegiatan.id,
+          judul: kegiatan.name,
+          catatan: kegiatan.description,
+          status: kegiatan.status,
+        ),
+      );
+    }
+    return hasil;
+  }
+
+  /// Jadwal pending yang tanggalnya sudah lewat, supaya tidak hilang dari
+  /// tampilan 14 hari ke depan.
+  List<_AgendaItem> _agendaTerlewat() {
+    final hariIni = _dateOnly(DateTime.now());
+    final hasil = <_AgendaItem>[];
+    void tambah(_AgendaJenis jenis, dynamic jadwal, String judul) {
+      final tanggal = _tanggalDari(jadwal['tanggal_jadwal']);
+      if (tanggal == null || !tanggal.isBefore(hariIni)) return;
+      if ((jadwal['status'] ?? '').toString() == 'selesai') return;
+      hasil.add(
+        _AgendaItem(
+          jenis: jenis,
+          id: (jadwal['id'] ?? '').toString(),
+          judul: judul,
+          catatan: 'Terlewat • ${_labelTanggal(tanggal)}',
+          status: (jadwal['status'] ?? 'pending').toString(),
+        ),
+      );
+    }
+
+    for (final jadwal in _siramList) {
+      tambah(_AgendaJenis.siram, jadwal, 'Penyiraman');
+    }
+    for (final jadwal in _pupukList) {
+      final jenis = (jadwal['jenis_pupuk'] ?? '').toString().trim();
+      tambah(
+        _AgendaJenis.pupuk,
+        jadwal,
+        jenis.isEmpty ? 'Pemupukan' : 'Pemupukan • $jenis',
+      );
+    }
+    for (final kegiatan in _additionalSchedules) {
+      final tanggal = _dateOnly(kegiatan.date);
+      if (!tanggal.isBefore(hariIni) || kegiatan.status == 'selesai') {
+        continue;
+      }
+      hasil.add(
+        _AgendaItem(
+          jenis: _AgendaJenis.kegiatan,
+          id: kegiatan.id,
+          judul: kegiatan.name,
+          catatan: 'Terlewat • ${_labelTanggal(tanggal)}',
+          status: kegiatan.status,
+        ),
+      );
+    }
+    return hasil;
+  }
+
+  String _labelTanggal(DateTime tanggal) =>
+      '${_dua(tanggal.day)} ${_namaBulan[tanggal.month - 1]}';
+
+  Widget _terlewatSection(List<_AgendaItem> terlewat) {
+    if (terlewat.isEmpty) return const SizedBox.shrink();
+    final p = context.palette;
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.fromLTRB(10, 4, 6, 4),
+      decoration: BoxDecoration(
+        color: p.error.withValues(alpha: .06),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: p.error.withValues(alpha: .22)),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Icon(Icons.history_rounded, size: 16, color: p.error),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  '${terlewat.length} jadwal terlewat',
+                  style: AppText.bodySm(
+                    context,
+                    color: p.error,
+                  ).copyWith(fontWeight: FontWeight.w700),
+                ),
+              ),
+              TextButton(
+                onPressed: () => setState(
+                  () => _tampilkanTerlewat = !_tampilkanTerlewat,
+                ),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(0, 32),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                child: Text(_tampilkanTerlewat ? 'Tutup' : 'Lihat'),
+              ),
+            ],
+          ),
+          if (_tampilkanTerlewat) ...[
+            for (final item in terlewat) _agendaTile(item),
+            const SizedBox(height: 4),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _agendaTile(_AgendaItem item) {
+    final p = context.palette;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final (ikon, warna) = switch (item.jenis) {
+      _AgendaJenis.siram => (
+        Icons.water_drop_rounded,
+        const Color(0xFF0284C7),
+      ),
+      _AgendaJenis.pupuk => (Icons.science_rounded, const Color(0xFFB45309)),
+      _AgendaJenis.kegiatan => (
+        Icons.event_note_rounded,
+        const Color(0xFF7C3AED),
+      ),
+    };
+    final latar = warna.withValues(alpha: isDark ? .22 : .12);
+    final catatan = item.catatan.isNotEmpty
+        ? item.catatan
+        : item.selesai
+        ? 'Sudah dikerjakan'
+        : 'Belum dikerjakan';
+    final id = item.id;
+    final bisaAksi = id != null && id.isNotEmpty;
+
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
+      decoration: BoxDecoration(
+        color: p.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: p.border.withValues(alpha: .7)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: latar,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(ikon, size: 17, color: warna),
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.judul,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: AppText.bodySm(
                     context,
                     color: p.title,
                   ).copyWith(fontWeight: FontWeight.w700),
                 ),
-                Text(subtitle, style: AppText.caption(context)),
+                const SizedBox(height: 1),
+                Text(
+                  catatan,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.micro(context, color: p.subtitle),
+                ),
               ],
             ),
           ),
-          if (onSelesai != null)
+          const SizedBox(width: 6),
+          if (item.selesai)
+            const StatusBadge(label: 'Selesai', kind: BadgeKind.success)
+          else if (item.jenis == _AgendaJenis.kegiatan)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: 'Tandai selesai',
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 32,
+                  ),
+                  padding: EdgeInsets.zero,
+                  icon: Icon(
+                    Icons.check_circle_outline_rounded,
+                    size: 20,
+                    color: p.accent,
+                  ),
+                  onPressed: bisaAksi
+                      ? () => _selesaikanKegiatan(id)
+                      : null,
+                ),
+                IconButton(
+                  tooltip: 'Hapus',
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 32,
+                  ),
+                  padding: EdgeInsets.zero,
+                  icon: Icon(
+                    Icons.delete_outline_rounded,
+                    size: 20,
+                    color: p.error,
+                  ),
+                  onPressed: bisaAksi ? () => _hapusKegiatan(id) : null,
+                ),
+              ],
+            )
+          else
             FilledButton.tonalIcon(
-              onPressed: onSelesai,
+              onPressed: bisaAksi
+                  ? item.jenis == _AgendaJenis.siram
+                        ? () => _selesaikanSiram(id)
+                        : () => _selesaikanPupuk(id)
+                  : null,
               style: FilledButton.styleFrom(
                 backgroundColor: p.accentSoft,
                 foregroundColor: p.onAccentSoft,
-                minimumSize: const Size(0, 38),
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                minimumSize: const Size(0, 34),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                textStyle: AppText.micro(
+                  context,
+                  color: p.onAccentSoft,
+                ).copyWith(fontWeight: FontWeight.w700),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppSpace.radiusTile),
+                  borderRadius: BorderRadius.circular(10),
                 ),
               ),
-              icon: const Icon(Icons.check_rounded, size: 16),
+              icon: const Icon(Icons.check_rounded, size: 15),
               label: const Text('Selesai'),
-            )
-          else
-            const StatusBadge(label: 'Selesai', kind: BadgeKind.success),
+            ),
         ],
       ),
     );
   }
+
+  Widget _offlineNotice() {
+    final p = context.palette;
+    final waktu = _cuacaDariCache ? _cuacaCacheAt : _backendCacheAt;
+    final pesan = _cuacaDariCache
+        ? _cuacaPesanOffline
+        : _backendPesanOffline;
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: p.surfaceAlt,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: p.border),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.cloud_off_rounded, size: 15, color: p.subtitle),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              'Menampilkan data tersimpan'
+              '${waktu != null ? ' (${_formatJam(waktu)})' : ''}. '
+              '${pesan ?? 'Periksa koneksi untuk memperbarui.'}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppText.micro(context, color: p.subtitle),
+            ),
+          ),
+          TextButton(
+            onPressed: () => _muatUlangSemua(),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(0, 30),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+            ),
+            child: const Text('Coba lagi'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _errorBox(
+    String judul,
+    String pesan,
+    Future<void> Function() muatUlang,
+  ) {
+    final p = context.palette;
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: p.error.withValues(alpha: .06),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: p.error.withValues(alpha: .25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.error_outline_rounded, size: 17, color: p.error),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  judul,
+                  style: AppText.bodySm(
+                    context,
+                    color: p.error,
+                  ).copyWith(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 3),
+          Text(
+            pesan,
+            style: AppText.micro(context, color: p.subtitle),
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 6),
+          OutlinedButton.icon(
+            onPressed: muatUlang,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, 34),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+            ),
+            icon: const Icon(Icons.refresh_rounded, size: 15),
+            label: const Text('Coba lagi'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _kosongHari() {
+    final p = context.palette;
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: p.surfaceAlt,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: p.border.withValues(alpha: .7)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.event_busy_rounded, size: 20, color: p.subtitle),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  'Jadwal tidak tersedia. Silakan perbarui jadwal untuk '
+                  'menambahkan siram & pupuk berikutnya sesuai interval lahan.',
+                  style: AppText.caption(context),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: syncing
+                  ? null
+                  : () => _muatUlangSemua(beriUmpanBalik: true),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(38),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+              ),
+              icon: syncing
+                  ? const SizedBox(
+                      width: 15,
+                      height: 15,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.refresh_rounded, size: 17),
+              label: const Text('Perbarui Jadwal'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _skeletonHari() {
+    final p = context.palette;
+    return Column(
+      children: [
+        for (var i = 0; i < 4; i++)
+          Container(
+            margin: const EdgeInsets.only(top: 8),
+            height: 54,
+            decoration: BoxDecoration(
+              color: p.surfaceAlt,
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+      ],
+    );
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // Aksi simpan & hapus jadwal
+  // ─────────────────────────────────────────────────────────────
 
   Future<void> _selesaikanSiram(String idJadwal) async {
     try {
@@ -395,246 +1500,6 @@ class _TabJadwalState extends State<TabJadwal> {
       if (!mounted) return;
       showErrorPopup(context, 'Gagal menyelesaikan pupuk: ${pesanError(e)}');
     }
-  }
-
-  Widget _plotInfo() {
-    return CapseeCard(
-      padding: const EdgeInsets.all(AppSpace.tile),
-      child: Row(
-        children: [
-          _iconBox(Icons.local_florist, context.palette.accentSoft),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Petak Rawit Blok A • Umur 3 Bln',
-                  style: AppText.bodySm(
-                    context,
-                    color: context.palette.title,
-                  ).copyWith(fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Fase Berbuah Aktif (Generatif II)',
-                  style: AppText.bodySm(context),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _wateringSection() {
-    final today = _dateOnly(DateTime.now());
-    final weekStart = today.subtract(Duration(days: today.weekday - 1));
-    final upcomingAdditionalSchedules = _additionalSchedules.where((schedule) {
-      final scheduleDate = _dateOnly(schedule.date);
-      return !scheduleDate.isBefore(today) &&
-          !scheduleDate.isAfter(today.add(const Duration(days: 7)));
-    }).toList()..sort((first, second) => first.date.compareTo(second.date));
-    const scheduleDetails = [
-      '3 Kegiatan',
-      '3 Kegiatan',
-      '2 Kegiatan',
-      '4 Kegiatan',
-      '3 Kegiatan',
-      '5 Kegiatan',
-      '4 Kegiatan',
-    ];
-
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final weatherBg = isDark ? const Color(0xFF0F2A3A) : AppColors.tertiaryFixed;
-    final weatherTitle = isDark ? const Color(0xFF7DD3FC) : AppColors.tertiary;
-    final weatherBody = isDark ? context.palette.title : const Color(0xFF1B2B34);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SizedBox(height: 16),
-        Container(
-          padding: const EdgeInsets.all(AppSpace.tile),
-          decoration: BoxDecoration(
-            color: weatherBg,
-            borderRadius: BorderRadius.circular(AppSpace.radiusTile),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(Icons.cloud, color: weatherTitle),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: 'PRAKIRAAN CUACA AKTIF\n',
-                        style: AppText.bodySm(
-                          context,
-                          color: weatherTitle,
-                        ).copyWith(fontWeight: FontWeight.w800),
-                      ),
-                      TextSpan(
-                        text: 'Hujan lebat diprediksi terjadi ',
-                        style: AppText.bodySm(context, color: weatherBody),
-                      ),
-                      TextSpan(
-                        text: 'hari Rabu & Sabtu',
-                        style: AppText.bodySm(
-                          context,
-                          color: weatherBody,
-                        ).copyWith(fontWeight: FontWeight.w700),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        CapseeCard(
-          padding: const EdgeInsets.all(AppSpace.tile),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SectionHeader(
-                icon: Icons.water_drop,
-                title: 'Jadwal Mingguan',
-                trailing: FilledButton.icon(
-                  onPressed: _showAddScheduleDialog,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: context.palette.primary,
-                    foregroundColor: context.palette.onPrimary,
-                    minimumSize: const Size(0, 40),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppSpace.radiusTile),
-                    ),
-                  ),
-                  icon: const Icon(Icons.add_rounded, size: 18),
-                  label: const Text('Tambah Jadwal'),
-                ),
-              ),
-              const Divider(height: 20, thickness: 1),
-              for (var index = 0; index < scheduleDetails.length; index++)
-                _scheduleRow(
-                  scheduledDate: weekStart.add(Duration(days: index)),
-                  title: scheduleDetails[index],
-                ),
-              if (upcomingAdditionalSchedules.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                const Divider(height: 1),
-                const SizedBox(height: 8),
-                Text(
-                  'Jadwal tambahan mendekat',
-                  style: AppText.caption(
-                    context,
-                  ).copyWith(fontWeight: FontWeight.w700),
-                ),
-                for (final schedule in upcomingAdditionalSchedules)
-                  _additionalScheduleTile(schedule),
-              ],
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Future<void> _showAddScheduleDialog() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (_) => _AddScheduleDialog(idLahan: widget.idLahan),
-    );
-    if (confirmed != true || !mounted) return;
-    showSuccessPopup(context, 'Jadwal kegiatan tersimpan.');
-    await _loadBackend();
-  }
-
-  Widget _additionalScheduleTile(_AdditionalSchedule schedule) {
-    final isDone = schedule.status == 'selesai';
-    final p = context.palette;
-    return Container(
-      margin: const EdgeInsets.only(top: 8),
-      padding: const EdgeInsets.all(AppSpace.tile),
-      decoration: BoxDecoration(
-        color: p.accentSoft,
-        borderRadius: BorderRadius.circular(AppSpace.radiusTile),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.event_note, size: 18, color: p.primary),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  schedule.name,
-                  style: AppText.bodySm(
-                    context,
-                    color: p.title,
-                  ).copyWith(fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '${_formatDate(schedule.date)} • ${schedule.status}',
-                  style: AppText.micro(context),
-                ),
-                if (schedule.description.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    schedule.description,
-                    style: AppText.caption(context, color: p.title),
-                  ),
-                ],
-                if (schedule.id != null && !isDone) ...[
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: p.primary,
-                            side: BorderSide(color: p.primary),
-                            minimumSize: const Size.fromHeight(38),
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                          ),
-                          onPressed: () => _selesaikanKegiatan(schedule.id!),
-                          icon: const Icon(Icons.check_rounded, size: 16),
-                          label: const Text('Selesai'),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: p.error,
-                            side: BorderSide(
-                              color: p.error.withValues(alpha: 0.4),
-                            ),
-                            minimumSize: const Size.fromHeight(38),
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                          ),
-                          onPressed: () => _hapusKegiatan(schedule.id!),
-                          icon: const Icon(Icons.delete_outline_rounded, size: 16),
-                          label: const Text('Hapus'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
   }
 
   Future<void> _selesaikanKegiatan(String idJadwal) async {
@@ -682,216 +1547,55 @@ class _TabJadwalState extends State<TabJadwal> {
     }
   }
 
-  String _formatDate(DateTime date) => _formatTanggalPanjang(date);
+  Future<void> _showAddScheduleDialog([DateTime? tanggal]) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) =>
+          _AddScheduleDialog(idLahan: widget.idLahan, initialDate: tanggal),
+    );
+    if (confirmed != true || !mounted) return;
+    showSuccessPopup(context, 'Jadwal kegiatan tersimpan.');
+    await _loadBackend();
+  }
 
-  Widget _scheduleRow({
-    required DateTime scheduledDate,
-    required String title,
-  }) {
-    final date = _dateOnly(scheduledDate);
-    final today = _dateOnly(DateTime.now());
-    final isPast = date.isBefore(today);
-    final isToday = date == today;
-    final activityStatuses = _scheduleStatuses[date] ?? const <int, String>{};
-    final activities = [
-      'Penyiraman sesuai jadwal',
-      'Pemeriksaan kondisi tanah dan cuaca',
-      'Catat kondisi tanaman dan hasil perawatan',
-    ];
-    final allActivitiesDone = List.generate(
-      activities.length,
-      (index) => activityStatuses[index] == 'selesai',
-    ).every((done) => done);
-    final status = isPast
-        ? allActivitiesDone
-              ? 'selesai'
-              : 'terlewatkan'
-        : activityStatuses[0] ?? 'belum';
-    final isExpanded = _expandedScheduleDate == date;
-    const dayLabels = ['SEN', 'SEL', 'RAB', 'KAM', 'JUM', 'SAB', 'MIN'];
-    final p = context.palette;
+  // ─────────────────────────────────────────────────────────────
+  // Bagian atas & bawah halaman
+  // ─────────────────────────────────────────────────────────────
 
-    return Column(
-      children: [
-        Container(
-          margin: EdgeInsets.only(bottom: isExpanded ? 0 : 4),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-          decoration: BoxDecoration(
-            color: isToday ? p.accentSoft : Colors.transparent,
-            borderRadius: BorderRadius.circular(AppSpace.radiusTile),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: isToday ? p.primary : p.surfaceAlt,
-                  borderRadius: BorderRadius.circular(AppSpace.radiusTile),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      dayLabels[date.weekday - 1],
-                      style: AppText.micro(
-                        context,
-                        color: isToday ? p.onPrimary : p.subtitle,
-                      ).copyWith(fontWeight: FontWeight.w700),
-                    ),
-                    Text(
-                      date.day.toString().padLeft(2, '0'),
-                      style: AppText.bodySm(
-                        context,
-                        color: isToday ? p.onPrimary : p.title,
-                      ).copyWith(fontWeight: FontWeight.w800),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style:
-                          AppText.bodySm(
-                            context,
-                            color: status == 'terlewatkan'
-                                ? p.subtitle
-                                : p.title,
-                          ).copyWith(
-                            fontWeight: FontWeight.w700,
-                            decoration: status == 'terlewatkan'
-                                ? TextDecoration.lineThrough
-                                : null,
-                          ),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                tooltip: isExpanded ? 'Tutup keterangan' : 'Lihat keterangan',
-                visualDensity: VisualDensity.compact,
-                icon: Icon(
-                  isExpanded ? Icons.menu_open : Icons.menu,
-                  color: p.primary,
-                ),
-                onPressed: () {
-                  setState(() {
-                    _expandedScheduleDate = isExpanded ? null : date;
-                  });
-                },
-              ),
-            ],
-          ),
-        ),
-        if (isExpanded)
-          Container(
-            margin: const EdgeInsets.only(left: 54, right: 8, bottom: 8),
-            padding: const EdgeInsets.all(AppSpace.tile),
-            decoration: BoxDecoration(
-              color: p.surfaceAlt,
-              borderRadius: BorderRadius.circular(AppSpace.radiusTile),
-            ),
+  Widget _plotInfo() {
+    return CapseeCard(
+      padding: const EdgeInsets.all(AppSpace.tile),
+      child: Row(
+        children: [
+          _iconBox(Icons.local_florist, context.palette.accentSoft),
+          const SizedBox(width: 10),
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Keterangan kegiatan',
-                  style: AppText.micro(
+                  'Petak Rawit Blok A • Umur 3 Bln',
+                  style: AppText.bodySm(
                     context,
-                    color: p.subtitle,
+                    color: context.palette.title,
                   ).copyWith(fontWeight: FontWeight.w700),
                 ),
-                const SizedBox(height: 4),
-                for (var index = 0; index < activities.length; index++) ...[
-                  if (index > 0) const Divider(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          activities[index],
-                          style: AppText.micro(context, color: p.title),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      _scheduleStatusControl(
-                        date: date,
-                        activityIndex: index,
-                        isPast: isPast,
-                      ),
-                    ],
-                  ),
-                ],
+                const SizedBox(height: 2),
+                Text(
+                  'Fase Berbuah Aktif (Generatif II)',
+                  style: AppText.bodySm(context),
+                ),
               ],
             ),
           ),
-      ],
-    );
-  }
-
-  Widget _scheduleStatusControl({
-    required DateTime date,
-    required int activityIndex,
-    required bool isPast,
-  }) {
-    final selectedStatus = _scheduleStatuses[date]?[activityIndex] ?? 'belum';
-
-    if (isPast) {
-      final isDone = selectedStatus == 'selesai';
-      return StatusBadge(
-        label: isDone ? 'Selesai' : 'Terlewatkan',
-        kind: isDone ? BadgeKind.success : BadgeKind.error,
-      );
-    }
-
-    return DropdownButtonHideUnderline(
-      child: DropdownButton<String>(
-        value: selectedStatus,
-        isDense: true,
-        style: AppText.micro(context, color: context.palette.title),
-        dropdownColor: context.palette.surface,
-        iconSize: 18,
-        borderRadius: BorderRadius.circular(AppSpace.radiusTile),
-        items: [
-          DropdownMenuItem(
-            value: 'belum',
-            child: Text(
-              'Belum',
-              style: AppText.micro(context, color: context.palette.title),
-            ),
-          ),
-          DropdownMenuItem(
-            value: 'proses',
-            child: Text(
-              'Proses',
-              style: AppText.micro(context, color: context.palette.title),
-            ),
-          ),
-          DropdownMenuItem(
-            value: 'selesai',
-            child: Text(
-              'Selesai',
-              style: AppText.micro(context, color: context.palette.title),
-            ),
-          ),
         ],
-        onChanged: (value) {
-          if (value == null) return;
-          setState(() {
-            _scheduleStatuses.putIfAbsent(date, () => {})[activityIndex] =
-                value;
-          });
-        },
       ),
     );
   }
 
   Widget _actions() {
     final p = context.palette;
+    final memuat = _sedangMemuat || syncing;
     return Column(
       children: [
         SizedBox(
@@ -921,27 +1625,23 @@ class _TabJadwalState extends State<TabJadwal> {
         SizedBox(
           width: double.infinity,
           child: OutlinedButton.icon(
-            onPressed: syncing
+            onPressed: memuat
                 ? null
-                : () async {
-                    setState(() => syncing = true);
-                    await Future.delayed(const Duration(milliseconds: 900));
-                    if (mounted) setState(() => syncing = false);
-                  },
+                : () => _muatUlangSemua(beriUmpanBalik: true),
             style: OutlinedButton.styleFrom(
               foregroundColor: p.title,
               side: BorderSide(color: p.border),
               minimumSize: const Size.fromHeight(48),
               padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
             ),
-            icon: syncing
+            icon: memuat
                 ? const SizedBox(
                     width: 17,
                     height: 17,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Icon(Icons.cloud_sync),
-            label: const Text('Sinkronkan Ulang Cuaca'),
+                : const Icon(Icons.cloud_sync_rounded),
+            label: const Text('Perbarui Cuaca & Jadwal'),
           ),
         ),
       ],
@@ -965,8 +1665,9 @@ class _TabJadwalState extends State<TabJadwal> {
 /// tidak di-dispose saat animasi tutup dialog masih berjalan.
 class _AddScheduleDialog extends StatefulWidget {
   final String idLahan;
+  final DateTime? initialDate;
 
-  const _AddScheduleDialog({required this.idLahan});
+  const _AddScheduleDialog({required this.idLahan, this.initialDate});
 
   @override
   State<_AddScheduleDialog> createState() => _AddScheduleDialogState();
@@ -975,8 +1676,15 @@ class _AddScheduleDialog extends StatefulWidget {
 class _AddScheduleDialogState extends State<_AddScheduleDialog> {
   final TextEditingController _nama = TextEditingController();
   final TextEditingController _deskripsi = TextEditingController();
-  DateTime _tanggal = _tanggalSaja(DateTime.now());
+  late DateTime _tanggal;
   bool _menyimpan = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final awal = widget.initialDate ?? DateTime.now();
+    _tanggal = _tanggalSaja(awal);
+  }
 
   @override
   void dispose() {
@@ -1075,4 +1783,3 @@ class _AddScheduleDialogState extends State<_AddScheduleDialog> {
     );
   }
 }
-

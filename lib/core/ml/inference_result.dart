@@ -1,39 +1,5 @@
-import 'dart:typed_data';
-
-/// Data class hasil inferensi model klasifikasi daun (MobileNetV2).
-class LeafInferenceResult {
-  /// Label kelas prediksi teratas.
-  final String className;
-
-  /// Indeks kelas prediksi teratas.
-  final int classIndex;
-
-  /// Confidence prediksi (0.0 – 1.0).
-  final double confidence;
-
-  /// Confidence dalam persen (0–100).
-  double get confidencePercent => confidence * 100;
-
-  /// True jika daun terdeteksi sehat.
-  bool get isHealthy => className.toLowerCase().contains('healthy');
-
-  /// True jika confidence memenuhi threshold yang dikonfigurasi.
-  final bool isHighConfidence;
-
-  const LeafInferenceResult({
-    required this.className,
-    required this.classIndex,
-    required this.confidence,
-    required this.isHighConfidence,
-  });
-
-  @override
-  String toString() =>
-      'LeafResult(class=$className, conf=${(confidence * 100).toStringAsFixed(1)}%, highConf=$isHighConfidence)';
-}
-
-/// Data class satu deteksi buah (YOLOv5n).
-class FruitDetection {
+/// Data class satu deteksi objek dari model YOLOv5n (daun maupun buah).
+class YoloDetection {
   /// Label kelas terdeteksi.
   final String className;
 
@@ -47,15 +13,15 @@ class FruitDetection {
   double get confidencePercent => confidence * 100;
 
   /// Bounding box dalam koordinat piksel gambar asli: [left, top, right, bottom].
-  final Rect boundingBox;
+  final BoxRect boundingBox;
 
-  /// True jika buah sehat.
+  /// True jika objek sehat.
   bool get isHealthy => className.toLowerCase().contains('healthy');
 
   /// True jika confidence memenuhi threshold.
   final bool isHighConfidence;
 
-  const FruitDetection({
+  const YoloDetection({
     required this.className,
     required this.classIndex,
     required this.confidence,
@@ -65,17 +31,26 @@ class FruitDetection {
 
   @override
   String toString() =>
-      'FruitDetection(class=$className, conf=${(confidence * 100).toStringAsFixed(1)}%, box=$boundingBox)';
+      'YoloDetection(class=$className, conf=${(confidence * 100).toStringAsFixed(1)}%, box=$boundingBox)';
 }
 
+/// Alias untuk deteksi daun (YOLOv5n).
+typedef LeafDetection = YoloDetection;
+
+/// Alias untuk deteksi buah (YOLOv5n).
+typedef FruitDetection = YoloDetection;
+
 /// Bounding box sederhana dalam koordinat piksel.
-class Rect {
+///
+/// Namanya sengaja bukan `Rect` agar tidak bentrok dengan `Rect` dari
+/// `dart:ui` yang dipakai painter Flutter.
+class BoxRect {
   final double left;
   final double top;
   final double right;
   final double bottom;
 
-  const Rect(this.left, this.top, this.right, this.bottom);
+  const BoxRect(this.left, this.top, this.right, this.bottom);
 
   double get width => right - left;
   double get height => bottom - top;
@@ -84,16 +59,26 @@ class Rect {
 
   @override
   String toString() =>
-      'Rect(l=${left.toStringAsFixed(1)}, t=${top.toStringAsFixed(1)}, r=${right.toStringAsFixed(1)}, b=${bottom.toStringAsFixed(1)})';
+      'BoxRect(l=${left.toStringAsFixed(1)}, t=${top.toStringAsFixed(1)}, r=${right.toStringAsFixed(1)}, b=${bottom.toStringAsFixed(1)})';
 }
 
-/// Hasil inferensi model deteksi buah (YOLOv5n).
-class FruitInferenceResult {
+/// Hasil inferensi model deteksi objek YOLOv5n (daun maupun buah).
+class YoloInferenceResult {
   /// Daftar deteksi setelah NMS.
-  final List<FruitDetection> detections;
+  final List<YoloDetection> detections;
+
+  /// Lebar gambar asli (setelah orientasi EXIF diterapkan).
+  final double imageWidth;
+
+  /// Tinggi gambar asli (setelah orientasi EXIF diterapkan).
+  final double imageHeight;
 
   /// True jika tidak ada deteksi sama sekali setelah NMS.
   bool get isEmpty => detections.isEmpty;
+
+  /// True jika semua deteksi sehat (tidak ada penyakit terdeteksi).
+  bool get isHealthy =>
+      detections.isNotEmpty && detections.every((d) => d.isHealthy);
 
   /// True jika semua deteksi berkeyakinan tinggi.
   bool get allHighConfidence =>
@@ -102,6 +87,11 @@ class FruitInferenceResult {
   /// True jika ada deteksi berkeyakinan rendah.
   bool get hasLowConfidence =>
       detections.any((d) => !d.isHighConfidence);
+
+  /// Deteksi dengan confidence tertinggi, atau null bila kosong.
+  YoloDetection? get topDetection => detections.isEmpty
+      ? null
+      : detections.reduce((a, b) => a.confidence >= b.confidence ? a : b);
 
   /// Jumlah deteksi per kelas.
   Map<String, int> get countByClass {
@@ -112,11 +102,21 @@ class FruitInferenceResult {
     return map;
   }
 
-  const FruitInferenceResult({required this.detections});
+  const YoloInferenceResult({
+    required this.detections,
+    this.imageWidth = 0,
+    this.imageHeight = 0,
+  });
 
   @override
-  String toString() => 'FruitResult(${detections.length} detections)';
+  String toString() => 'YoloResult(${detections.length} detections)';
 }
+
+/// Alias untuk hasil inferensi model daun (YOLOv5n).
+typedef LeafInferenceResult = YoloInferenceResult;
+
+/// Alias untuk hasil inferensi model buah (YOLOv5n).
+typedef FruitInferenceResult = YoloInferenceResult;
 
 /// Enum status validasi dan inference untuk UI.
 enum ScanStatus {
@@ -144,7 +144,7 @@ enum ScanStatus {
   /// Inference berhasil tetapi confidence rendah.
   resultLowConfidence,
 
-  /// Inference selesai tetapi tidak ada deteksi (hanya untuk buah).
+  /// Inference selesai tetapi tidak ada deteksi.
   noDetection,
 
   /// Error tidak terduga saat inference.
