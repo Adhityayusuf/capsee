@@ -1,12 +1,14 @@
 import 'dart:typed_data';
 
+import 'model_config.dart';
+
 /// Stub validasi objek cabai.
 ///
 /// ## Status saat ini
 /// Belum ada model TFLite terpisah yang khusus membedakan objek cabai
 /// dari bukan cabai. Validasi objek yang sesungguhnya membutuhkan
 /// salah satu dari:
-///   - Model klasifikasi biner cabai/bukan-cabai (ringan, MobileNetV2 atau EfficientNet-lite).
+///   - Model klasifikasi biner cabai/bukan-cabai ringan (mis. EfficientNet-lite).
 ///   - Model deteksi yang sudah mencakup kelas "cabai" sebagai objek target.
 ///   - Threshold-based heuristic dari output model utama (misalnya, tolak gambar
 ///     jika confidence tertinggi model daun < 0.3 untuk semua kelas).
@@ -38,6 +40,30 @@ class ChiliObjectValidator {
     // Untuk saat ini, semua gambar dianggap lolos validasi objek.
     // Validasi kualitas teknis gambar sudah dilakukan oleh [ImageQualityValidator].
     return ChiliValidationResult.passed();
+  }
+
+  /// Gerbang plausibilitas opsional berdasarkan confidence model utama.
+  ///
+  /// Dipakai SETELAH model utama dijalankan (hasilnya dipakai ulang, tidak
+  /// menjalankan inference dua kali). Hanya aktif bila
+  /// [ModelConfig.chiliPlausibilityGateEnabled] bernilai true.
+  ///
+  /// Ini heuristik, bukan model validasi objek cabai. Lihat catatan di
+  /// bagian atas file.
+  ChiliValidationResult evaluateConfidence({
+    required String scanType,
+    required double topConfidence,
+  }) {
+    if (!ModelConfig.chiliPlausibilityGateEnabled) {
+      return ChiliValidationResult.passed();
+    }
+    if (topConfidence >= ModelConfig.chiliPlausibilityMinConfidence) {
+      return ChiliValidationResult.passed();
+    }
+    final objek = scanType == 'daun' ? 'daun cabai' : 'buah cabai';
+    return ChiliValidationResult.rejected(
+      'Input tidak valid. Pastikan gambar yang dimasukkan merupakan $objek.',
+    );
   }
 }
 
