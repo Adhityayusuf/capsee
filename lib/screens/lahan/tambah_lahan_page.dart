@@ -284,6 +284,25 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
     final p = context.palette;
     final existingUrl = (_removePhoto ? '' : (widget.initial?.photoUrl ?? ''));
 
+    final placeholder = Container(
+      color: p.surfaceAlt,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.add_a_photo_outlined,
+            color: p.icon,
+            size: 42,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Belum ada foto lahan',
+            style: AppText.bodySm(context),
+          ),
+        ],
+      ),
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -299,25 +318,12 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
             child: _selectedPhotoBytes != null
                 ? Image.memory(_selectedPhotoBytes!, fit: BoxFit.cover)
                 : existingUrl.isNotEmpty
-                ? Image.network(existingUrl, fit: BoxFit.cover)
-                : Container(
-                    color: p.surfaceAlt,
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.add_a_photo_outlined,
-                          color: p.icon,
-                          size: 42,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Belum ada foto lahan',
-                          style: AppText.bodySm(context),
-                        ),
-                      ],
-                    ),
-                  ),
+                ? Image.network(
+                    existingUrl,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => placeholder,
+                  )
+                : placeholder,
           ),
         ),
         const SizedBox(height: 10),

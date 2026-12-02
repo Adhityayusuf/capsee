@@ -923,35 +923,14 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
       padding: const EdgeInsets.all(14),
       child: Row(
         children: [
-          Container(
-            width: 56,
-            height: 56,
-            decoration: BoxDecoration(
-              color: p.accentSoft,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: p.accent.withValues(alpha: .3),
-                width: 1.5,
-              ),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(14.5),
-              child: (_land.photoUrl ?? '').isNotEmpty
-                  ? Image.network(
-                      _land.photoUrl!,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => Icon(
-                        Icons.local_florist_rounded,
-                        color: p.primary,
-                        size: 28,
-                      ),
-                    )
-                  : Icon(
-                      Icons.local_florist_rounded,
-                      color: p.primary,
-                      size: 28,
-                    ),
-            ),
+          LandPhotoThumbnail(
+            photoUrl: _land.photoUrl,
+            size: 56,
+            backgroundColor: p.accentSoft,
+            borderColor: p.accent.withValues(alpha: .3),
+            iconColor: p.primary,
+            placeholderIcon: Icons.local_florist_rounded,
+            iconSize: 28,
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -1401,18 +1380,14 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
       ],
       child: Row(
         children: [
-          Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              color: p.accentSoft,
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: p.accent.withValues(alpha: .3),
-                width: 1.5,
-              ),
-            ),
-            child: Icon(Icons.eco_rounded, size: 28, color: p.primary),
+          LandPhotoThumbnail(
+            photoUrl: land.photoUrl,
+            size: 52,
+            backgroundColor: p.accentSoft,
+            borderColor: p.accent.withValues(alpha: .3),
+            iconColor: p.primary,
+            iconSize: 28,
+            isCircle: true,
           ),
           const SizedBox(width: 14),
           Expanded(

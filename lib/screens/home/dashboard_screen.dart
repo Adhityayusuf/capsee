@@ -18,6 +18,7 @@ import '../scan/riwayat_scan_screen.dart';
 import '../../services/services.dart';
 import '../../widgets/dashboard_header.dart';
 import '../../widgets/feature_tour.dart';
+import '../../widgets/land_card.dart';
 
 const _dashboardLightPalette = AppPalette(
   background: dashboardLightBackground,
@@ -1203,18 +1204,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: p.accentSoft,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: p.accent.withValues(alpha: .3),
-                    width: 1.5,
-                  ),
-                ),
-                child: Icon(Icons.eco_rounded, color: p.accent, size: 28),
+              LandPhotoThumbnail(
+                photoUrl: land['foto_url']?.toString(),
+                size: 52,
+                backgroundColor: p.accentSoft,
+                borderColor: p.accent.withValues(alpha: .3),
+                iconColor: p.accent,
+                iconSize: 28,
               ),
               const SizedBox(width: 12),
               Expanded(
