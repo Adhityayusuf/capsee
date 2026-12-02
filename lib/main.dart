@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/app_theme.dart';
 import 'core/font_scale_scope.dart';
@@ -11,21 +12,53 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initBaseUrl();
   FeatureTour.register();
-  runApp(const CapseeApp());
+
+  final prefs = await SharedPreferences.getInstance();
+  final savedTheme = prefs.getString('app_theme_mode');
+  final savedFont = prefs.getString('app_font_scale');
+
+  final initialThemeMode = ThemeMode.values.firstWhere(
+    (e) => e.name == savedTheme,
+    orElse: () => ThemeMode.light,
+  );
+
+  final initialFontSize = AppFontSize.values.firstWhere(
+    (e) => e.name == savedFont,
+    orElse: () => AppFontSize.normal,
+  );
+
+  runApp(
+    CapseeApp(
+      initialThemeMode: initialThemeMode,
+      initialFontSize: initialFontSize,
+    ),
+  );
 }
 
 class CapseeApp extends StatefulWidget {
-  const CapseeApp({super.key});
+  final ThemeMode initialThemeMode;
+  final AppFontSize initialFontSize;
+
+  const CapseeApp({
+    super.key,
+    this.initialThemeMode = ThemeMode.light,
+    this.initialFontSize = AppFontSize.normal,
+  });
 
   @override
   State<CapseeApp> createState() => _CapseeAppState();
 }
 
 class _CapseeAppState extends State<CapseeApp> {
-  final ValueNotifier<ThemeMode> _themeMode = ValueNotifier(ThemeMode.light);
-  final ValueNotifier<AppFontSize> _fontSize = ValueNotifier(
-    AppFontSize.normal,
-  );
+  late final ValueNotifier<ThemeMode> _themeMode;
+  late final ValueNotifier<AppFontSize> _fontSize;
+
+  @override
+  void initState() {
+    super.initState();
+    _themeMode = ValueNotifier(widget.initialThemeMode);
+    _fontSize = ValueNotifier(widget.initialFontSize);
+  }
 
   @override
   void dispose() {
