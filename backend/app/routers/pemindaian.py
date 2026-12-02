@@ -1,6 +1,6 @@
 import uuid
 from datetime import date, timedelta
-from typing import Literal
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
@@ -13,36 +13,90 @@ from app.security import verifikasi_token
 router = APIRouter(prefix="/api/pemindaian", tags=["Pemindaian"])
 
 
-import random
+# ─── Label-ke-status mapper ──────────────────────────────────────────────────
+# Daftar nama kelas yang dianggap "sehat" dari kedua model TFLite.
+# Cocokkan dengan ModelConfig.leafLabels & ModelConfig.fruitLabels di Flutter.
+_HEALTHY_LABELS = {"Healthy Leaf", "Healthy Fruit"}
 
-def _jalankan_model_ml() -> dict:
-    """Placeholder hasil model ML.
+# Pemetaan nama kelas penyakit (dari Flutter) ke nama penyakit di tabel penyakit.
+# Kunci = className dari model TFLite, Nilai = nama di kolom `nama` tabel penyakit.
+_CLASS_TO_DISEASE_NAME: dict[str, str] = {
+    "Bacterial Spot":       "Bercak Bakteri",
+    "Cercospora":           "Bercak Mata Kodok",
+    "Leaf Curl":            "Keriting Daun",
+    "Nutrition Deficiency": "Kekurangan Nutrisi",
+    "White Spot":           "Bercak Putih (Embun Tepung)",
+    "Anthracnose":          "Antraknosa",
+    "Fruit Fly":            "Lalat Buah",
+    "Fruit Rot":            "Busuk Buah",
+}
 
-    Secara acak mengembalikan 'sehat' atau 'tidak_sehat' agar UI bisa diuji.
+
+def _normalize_kelas(label: str) -> str:
+    """Normalisasi label model ML ke format snake_case untuk kolom `kelas`.
+    Contoh: 'Bacterial Spot' -> 'bacterial_spot'
     """
-    is_sehat = random.choice([True, False])
-    
-    if is_sehat:
-        return {
-            "status_hasil": "sehat",
-            "id_penyakit": None,
-            "skor_keyakinan": random.uniform(85.0, 99.9),
-            "tanggal_scan_ulang_disarankan": date.today() + timedelta(days=7),
-        }
-    else:
-        # Menggunakan ID penyakit yang baru saja di-seed ('Bercak Daun')
-        with get_db_connection() as conn:
-            cur = conn.cursor()
-            cur.execute("SELECT id FROM penyakit LIMIT 1")
+    return label.strip().lower().replace(" ", "_").replace("-", "_")
+
+
+def _resolve_id_penyakit(cur, label: str | None) -> str | None:
+    """Cari id penyakit dari nama kelas atau label model ML.
+    Mendukung pencarian via:
+    1. Kolom `nama` (misal 'Bercak Bakteri', 'Antraknosa')
+    2. Pemetaan dari nama kelas bahasa Inggris ke nama Indonesia
+    3. Kolom `kelas` (jika ada di tabel)
+    4. Pencarian parsial (ILIKE)
+    """
+    if not label:
+        return None
+
+    clean_label = label.strip()
+    kelas_norm = _normalize_kelas(clean_label)
+
+    # 1. Cocokkan dengan kolom `nama` secara langsung
+    cur.execute("SELECT id FROM penyakit WHERE LOWER(nama) = %s LIMIT 1", (clean_label.lower(),))
+    row = cur.fetchone()
+    if row:
+        return str(row[0])
+
+    # 2. Gunakan kamus terjemahan bahasa Inggris -> Indonesia
+    nama_indo = _CLASS_TO_DISEASE_NAME.get(clean_label)
+    if not nama_indo:
+        for k, v in _CLASS_TO_DISEASE_NAME.items():
+            if _normalize_kelas(k) == kelas_norm:
+                nama_indo = v
+                break
+
+    if nama_indo:
+        cur.execute("SELECT id FROM penyakit WHERE LOWER(nama) = %s LIMIT 1", (nama_indo.lower(),))
+        row = cur.fetchone()
+        if row:
+            return str(row[0])
+        cur.execute("SELECT id FROM penyakit WHERE nama ILIKE %s LIMIT 1", (f"%{nama_indo}%",))
+        row = cur.fetchone()
+        if row:
+            return str(row[0])
+
+    # 3. Cocokkan dengan kolom `kelas` jika kolom tersebut ada di tabel
+    try:
+        cur.execute(
+            "SELECT 1 FROM information_schema.columns WHERE table_name = 'penyakit' AND column_name = 'kelas' LIMIT 1"
+        )
+        if cur.fetchone():
+            cur.execute("SELECT id FROM penyakit WHERE LOWER(kelas) = %s LIMIT 1", (kelas_norm,))
             row = cur.fetchone()
-            id_penyakit = row[0] if row else None
-            
-        return {
-            "status_hasil": "tidak_sehat",
-            "id_penyakit": id_penyakit,
-            "skor_keyakinan": random.uniform(75.0, 98.5),
-            "tanggal_scan_ulang_disarankan": date.today() + timedelta(days=3),
-        }
+            if row:
+                return str(row[0])
+    except Exception:
+        pass
+
+    # 4. Fallback ILIKE
+    cur.execute("SELECT id FROM penyakit WHERE nama ILIKE %s LIMIT 1", (f"%{clean_label}%",))
+    row = cur.fetchone()
+    if row:
+        return str(row[0])
+
+    return None
 
 
 @router.post("", status_code=201)
@@ -50,9 +104,13 @@ async def buat_pemindaian(
     id_lahan: str = Form(...),
     bagian_tanaman: Literal["daun", "buah"] = Form(...),
     gambar: UploadFile = File(...),
-    status_hasil: Literal["sehat", "tidak_sehat"] | None = Form(None),
-    label_hasil: str | None = Form(None),
-    skor_keyakinan: float | None = Form(None),
+    # ── Hasil inferensi TFLite dari Flutter (on-device) ──────────────────────
+    # Dikirim sebagai form field tambahan. Backend menggunakannya langsung
+    # tanpa menjalankan ulang model ML.
+    nama_kelas: Optional[str] = Form(None),          # e.g. "Healthy Leaf", "Cercospora"
+    status_hasil: Optional[Literal["sehat", "tidak_sehat"]] = Form(None),
+    label_hasil: Optional[str] = Form(None),
+    skor_keyakinan: Optional[float] = Form(None),     # 0.0 – 100.0
     id_pengguna: str = Depends(verifikasi_token),
 ):
     # 0. WAJIB cek lahan dulu SEBELUM baca/upload gambar.
@@ -87,27 +145,26 @@ async def buat_pemindaian(
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Upload ke Cloudinary gagal: {exc}") from exc
 
-    if status_hasil is not None:
-        # Gunakan hasil model on-device jika dikirim aplikasi.
-        hasil_ml = {
-            "status_hasil": status_hasil,
-            "id_penyakit": None,
-            "skor_keyakinan": skor_keyakinan,
-            "tanggal_scan_ulang_disarankan": date.today()
-            + timedelta(days=7 if status_hasil == "sehat" else 3),
-        }
-    else:
-        # Fallback untuk client lama yang belum mengirim hasil model.
-        hasil_ml = _jalankan_model_ml()
+    # 3. Bangun hasil ML dari data inferensi Flutter
     id_scan = str(uuid.uuid4())
 
-    # 3. Semua operasi DB dalam SATU blok koneksi
-    #    (cek ulang kepemilikan agar aman dari race delete di tengah upload)
+    # Semua operasi DB dalam SATU blok koneksi
+    # (cek ulang kepemilikan agar aman dari race delete di tengah upload)
     with get_db_connection() as conn:
         cur = conn.cursor()
 
         # Pastikan lahan masih milik pengguna setelah upload selesai
         pastikan_lahan_milik_pengguna(cur, id_lahan, id_pengguna)
+
+        # Tentukan status dan id_penyakit dari nama kelas yang dikirim Flutter
+        label = label_hasil or nama_kelas
+        if status_hasil is None:
+            status_hasil = "sehat" if label in _HEALTHY_LABELS else "tidak_sehat"
+
+        id_penyakit = None if status_hasil == "sehat" else _resolve_id_penyakit(cur, label)
+        keyakinan = skor_keyakinan if skor_keyakinan is not None else 0.0
+        hari_ulang = 7 if status_hasil == "sehat" else 3
+        tanggal_scan_ulang = date.today() + timedelta(days=hari_ulang)
 
         cur.execute(
             """
@@ -117,15 +174,14 @@ async def buat_pemindaian(
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING *
             """,
-            (id_scan, id_lahan, bagian_tanaman, url_gambar, hasil_ml["status_hasil"],
-             label_hasil, hasil_ml["id_penyakit"], hasil_ml["skor_keyakinan"],
-             hasil_ml["tanggal_scan_ulang_disarankan"]),
+            (id_scan, id_lahan, bagian_tanaman, url_gambar, status_hasil,
+             label, id_penyakit, keyakinan, tanggal_scan_ulang),
         )
         scan = row_to_dict(cur, cur.fetchone())
 
         cur.execute(
             "UPDATE lahan SET status_kesehatan = %s WHERE id = %s",
-            (hasil_ml["status_hasil"], id_lahan),
+            (status_hasil, id_lahan),
         )
 
         cur.execute(
@@ -134,7 +190,7 @@ async def buat_pemindaian(
             VALUES (%s, %s, 'scan', %s, %s)
             """,
             (str(uuid.uuid4()), id_lahan, id_scan,
-             f"Scan {bagian_tanaman}: {hasil_ml['status_hasil']}"),
+             f"Scan {bagian_tanaman} ({label or 'unknown'}): {status_hasil}"),
         )
 
         penanganan = []
@@ -142,9 +198,7 @@ async def buat_pemindaian(
         pencegahan = []
         penyakit = None
 
-        if hasil_ml["status_hasil"] == "tidak_sehat" and hasil_ml["id_penyakit"]:
-            id_penyakit = hasil_ml["id_penyakit"]
-
+        if status_hasil == "tidak_sehat" and id_penyakit:
             cur.execute("SELECT * FROM penyakit WHERE id = %s", (id_penyakit,))
             row_penyakit = cur.fetchone()
             if row_penyakit:
@@ -175,6 +229,62 @@ async def buat_pemindaian(
             "langkah_tindakan": langkah_tindakan,
             "pencegahan": pencegahan,
         }
+
+
+@router.get("/penyakit")
+def ambil_semua_penyakit():
+    """Ambil seluruh daftar penyakit dari tabel penyakit."""
+    with get_db_connection() as conn:
+        cur = conn.cursor()
+        cur.execute("SELECT * FROM penyakit ORDER BY nama ASC")
+        return rows_to_dicts(cur)
+
+
+@router.get("/penyakit/{nama_atau_kelas}")
+def ambil_info_penyakit(nama_atau_kelas: str):
+    """Ambil data penyakit (nama, nama_latin, deskripsi, penanganan) langsung dari tabel penyakit."""
+    with get_db_connection() as conn:
+        cur = conn.cursor()
+        id_penyakit = _resolve_id_penyakit(cur, nama_atau_kelas)
+        if not id_penyakit:
+            raise HTTPException(status_code=404, detail=f"Penyakit '{nama_atau_kelas}' tidak ditemukan")
+
+        cur.execute("SELECT * FROM penyakit WHERE id = %s", (id_penyakit,))
+        row = cur.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Penyakit tidak ditemukan")
+
+        data = row_to_dict(cur, row)
+
+        # Ambil penanganan terkait dari tabel penanganan jika ada
+        cur.execute("SELECT * FROM penanganan WHERE id_penyakit = %s", (id_penyakit,))
+        data["daftar_penanganan"] = rows_to_dicts(cur)
+
+        # Jika penanganan di tabel penyakit belum terisi tapi ada di tabel penanganan, rangkai jadi teks
+        if not data.get("penanganan") and data["daftar_penanganan"]:
+            lines = []
+            for item in data["daftar_penanganan"]:
+                prod = item.get("nama_produk", "")
+                dosis = item.get("dosis", "")
+                cara = item.get("cara_pakai", "")
+                line = f"- {prod}"
+                if dosis:
+                    line += f" ({dosis})"
+                if cara:
+                    line += f": {cara}"
+                lines.append(line)
+            data["penanganan"] = "\n".join(lines)
+
+        cur.execute(
+            "SELECT * FROM langkah_tindakan WHERE id_penyakit = %s ORDER BY urutan ASC",
+            (id_penyakit,),
+        )
+        data["langkah_tindakan"] = rows_to_dicts(cur)
+
+        cur.execute("SELECT * FROM pencegahan WHERE id_penyakit = %s", (id_penyakit,))
+        data["pencegahan"] = rows_to_dicts(cur)
+
+        return data
 
 
 @router.get("/lahan/{id_lahan}")

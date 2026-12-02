@@ -1,7 +1,7 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:image/image.dart' as img_lib;
 import 'package:image_picker/image_picker.dart';
 import 'package:showcaseview/showcaseview.dart';
 
@@ -11,6 +11,8 @@ import '../../core/ml/chili_object_validator.dart';
 import '../../core/ml/fruit_detector.dart';
 import '../../core/ml/image_quality_validator.dart';
 import '../../core/ml/leaf_classifier.dart';
+import '../../core/ml/model_config.dart';
+import '../../core/ml/model_loader.dart';
 import '../../models/activity_log.dart';
 import '../../models/land_data.dart';
 import '../../widgets/land_card.dart';
@@ -105,6 +107,8 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
   void dispose() {
     _catatanController.dispose();
     _bagianController.dispose();
+    // Lepaskan interpreter TFLite saat layar scan ditutup.
+    ModelLoader.disposeAll();
     super.dispose();
   }
 
@@ -403,6 +407,27 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
       if (bagian == 'daun') {
         final classifier = LeafClassifier();
         final leafResult = await classifier.classify(bytes);
+
+        // Validasi: jika confidence di bawah 80% (0.80), anggap objek bukan daun cabai yang valid
+        // dan arahkan ke layar ScanValidasiGagalScreen (sama seperti buah ketika tidak terdeteksi).
+        if (leafResult.confidence < ModelConfig.leafConfidenceThreshold) {
+          if (!mounted) return;
+          setState(() => _isAnalyzing = false);
+          await Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => ScanValidasiGagalScreen(
+                kind: ScanProblemKind.invalidLeaf,
+                customMessage:
+                    'Belum ditemukan objek daun cabai yang dapat dikenali. '
+                    'Silakan ambil gambar ulang.',
+                onAmbilUlang: _openScanCamera,
+                onPilihLain: () => _pickFromGallery(),
+              ),
+            ),
+          );
+          return;
+        }
+
         if (!mounted) return;
         setState(() {
           _isAnalyzing = false;
@@ -432,11 +457,6 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
 
       // ── 3b. Inferensi model buah (YOLOv5n) ──────────────────────────────
       if (bagian == 'buah') {
-        // Ambil dimensi gambar asli untuk mapping bounding box
-        final decodedImg = img_lib.decodeImage(bytes);
-        final origW = decodedImg?.width.toDouble() ?? 320.0;
-        final origH = decodedImg?.height.toDouble() ?? 320.0;
-
         final detector = FruitDetector();
         final fruitResult = await detector.detect(bytes);
         if (!mounted) return;
@@ -459,11 +479,32 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
           return;
         }
 
+        // Gerbang plausibilitas opsional (nonaktif secara default).
+        final topFruitConfidence = fruitResult.detections
+            .map((d) => d.confidence)
+            .reduce(math.max);
+        final fruitPlausibility = chiValidator.evaluateConfidence(
+          scanType: 'buah',
+          topConfidence: topFruitConfidence,
+        );
+        if (!fruitPlausibility.isValid) {
+          await Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => ScanValidasiGagalScreen(
+              kind: ScanProblemKind.invalidFruit,
+              customMessage: fruitPlausibility.reason,
+              onAmbilUlang: _openScanCamera,
+              onPilihLain: _pickFromGallery,
+            ),
+          ));
+          return;
+        }
+
         final labels = fruitResult.detections
             .map((detection) => detection.className)
             .toSet()
             .join(', ');
         setState(() {
+          _isAnalyzing = false;
           _hasilStatusModel =
               fruitResult.detections.every((detection) => detection.isHealthy)
               ? 'sehat'
@@ -479,8 +520,8 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
             builder: (_) => ScanBuahResultScreen(
               imageBytes: bytes,
               result: fruitResult,
-              imageWidth: origW,
-              imageHeight: origH,
+              imageWidth: fruitResult.imageWidth,
+              imageHeight: fruitResult.imageHeight,
               onScanUlang: _openScanCamera,
               onSimpan: _simpanHasilScan,
             ),
@@ -498,19 +539,52 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
       if (!mounted) return;
       setState(() => _isAnalyzing = false);
 
-      // Cek apakah error karena file model belum ada
+      // Penolakan dari backend (bila jalur API dipakai kembali) untuk gambar
+      // yang bukan tanaman cabai.
+      if (e is ApiException && e.code == apiCodeNotChiliPlant) {
+        setState(() {
+          _scanResult = null;
+          _scanKeterangan = null;
+        });
+        if (!mounted) return;
+        await Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => ScanValidasiGagalScreen(
+            kind: _bagianTanaman == 'daun'
+                ? ScanProblemKind.invalidLeaf
+                : ScanProblemKind.invalidFruit,
+            customMessage:
+                'Capsee hanya dapat memeriksa daun atau buah cabai. '
+                'Ambil gambar tanaman cabai dan pastikan bagian tersebut '
+                'terlihat jelas di dalam bingkai.',
+            onAmbilUlang: _openScanCamera,
+            onPilihLain: _pickFromGallery,
+          ),
+        ));
+        return;
+      }
+
+      // Bedakan gagal memuat model dengan kegagalan inference lainnya.
       final errorMsg = e.toString();
-      if (errorMsg.contains('assets/models') ||
-          errorMsg.contains('tflite') ||
-          errorMsg.contains('model')) {
+      final isModelLoadFailure = errorMsg.contains('assets/models') ||
+          errorMsg.contains('Gagal memuat model TFLite');
+      if (isModelLoadFailure) {
         _showError(
-          'Model TFLite belum tersedia.\n'
+          'Model TFLite belum tersedia atau gagal dimuat.\n'
           'Pastikan file best.tflite (daun) dan yolov5n.tflite (buah) '
           'sudah diletakkan di folder assets/models/ dan flutter pub get sudah dijalankan.\n\n'
           'Detail: $errorMsg',
         );
       } else {
-        _showError('Gagal melakukan pemeriksaan: ${pesanError(e)}');
+        if (!mounted) return;
+        await Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => ScanValidasiGagalScreen(
+            kind: ScanProblemKind.inferenceError,
+            customMessage:
+                'Terjadi kesalahan saat memproses gambar: ${pesanError(e)}',
+            onAmbilUlang: _openScanCamera,
+            onPilihLain: _pickFromGallery,
+          ),
+        ));
       }
     } finally {
       if (mounted && _isAnalyzing) {
