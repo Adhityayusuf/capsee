@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -444,7 +446,7 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
         }
         idLahan = id;
         await editLahan(
-          id,
+          idLahan,
           nama: nama,
           provinsi: provinsi,
           kota: kota,

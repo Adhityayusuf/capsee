@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:http/http.dart' as http;
 import 'api_client.dart';
 
@@ -93,35 +95,27 @@ Future<Map<String, dynamic>> editLahan(
   return body['lahan'] as Map<String, dynamic>;
 }
 
-/// Hapus lahan (CASCADE — semua data turunan ikut terhapus).
-Future<void> hapusLahan(String idLahan) async {
-  final res = await apiDelete(
-    '/api/lahan/$idLahan',
-    headers: await headerAuth(),
-  );
-  parseResponse(res);
-}
-
-/// Upload atau ganti foto lahan. Foto dikompresi oleh backend sebelum disimpan.
+/// Upload foto lahan ke backend untuk disimpan di Cloudinary dan Neon.
 Future<Map<String, dynamic>> uploadFotoLahan(
   String idLahan,
-  List<int> bytes, {
+  Uint8List bytes, {
   String fileName = 'foto_lahan.jpg',
 }) async {
-  final request = http.MultipartRequest(
-    'PUT',
-    Uri.parse('$baseUrl/api/lahan/$idLahan/foto'),
-  );
-  request.headers.addAll(await headerAuthMultipart());
-  request.files.add(
-    http.MultipartFile.fromBytes('foto', bytes, filename: fileName),
-  );
+  final request =
+      http.MultipartRequest(
+          'PUT',
+          Uri.parse('$baseUrl/api/lahan/$idLahan/foto'),
+        )
+        ..headers.addAll(await headerAuthMultipart())
+        ..files.add(
+          http.MultipartFile.fromBytes('foto', bytes, filename: fileName),
+        );
   final res = await apiSend(request);
   final body = parseResponse(res);
   return body['lahan'] as Map<String, dynamic>;
 }
 
-/// Hapus foto lahan dan kembalikan nilainya ke placeholder.
+/// Hapus URL foto lahan dari database.
 Future<Map<String, dynamic>> hapusFotoLahan(String idLahan) async {
   final res = await apiDelete(
     '/api/lahan/$idLahan/foto',
@@ -129,6 +123,15 @@ Future<Map<String, dynamic>> hapusFotoLahan(String idLahan) async {
   );
   final body = parseResponse(res);
   return body['lahan'] as Map<String, dynamic>;
+}
+
+/// Hapus lahan (CASCADE — semua data turunan ikut terhapus).
+Future<void> hapusLahan(String idLahan) async {
+  final res = await apiDelete(
+    '/api/lahan/$idLahan',
+    headers: await headerAuth(),
+  );
+  parseResponse(res);
 }
 
 // ─────────────────────────────────────────────────────────
