@@ -37,8 +37,10 @@ dalam kode Flutter.
    ```
    uvicorn app.main:app --host 0.0.0.0 --port 8000
    ```
-   lalu samakan `baseUrl` di `lib/services/api_client.dart` dengan IPv4
-   laptop (cek via `ipconfig`), misal `http://192.168.75.116:8000`.
+   Aplikasi memakai `http://192.168.67.113:8000` sebagai alamat backend
+   default. Jika IPv4 laptop berubah, perbarui `_defaultLanBaseUrl` di
+   `lib/services/api_client.dart` atau jalankan Flutter dengan
+   `--dart-define=BASE_URL=http://<IPv4-laptop>:8000`.
    Buka izin firewall Windows untuk port 8000 bila HP tidak bisa konek.
 
 ## Skema & seed database (Neon)
@@ -77,5 +79,9 @@ setelah server jalan untuk daftar lengkap dan interaktif.
 ## TODO
 
 - Ganti hasil placeholder di `app/routers/pemindaian.py` dengan
-  pemanggilan model ML sesungguhnya.
-- Integrasi BMKG untuk jadwal penyiraman otomatis.
+  pemanggilan model ML sesungguhnya. Jika foto bukan daun/buah cabai,
+  endpoint scan perlu mengembalikan HTTP 422 dengan `detail` seperti:
+  `{"code":"not_chili_plant","message":"Foto bukan daun atau buah cabai."}`.
+  Aplikasi akan menampilkan dialog foto tidak sesuai dan meminta foto baru.
+- Integrasikan prakiraan hujan Open-Meteo agar jadwal penyiraman
+  otomatis melewati hari hujan.
