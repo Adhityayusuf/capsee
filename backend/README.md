@@ -48,6 +48,12 @@ dalam kode Flutter.
 `schema.sql` adalah salinan struktur live DB (12 tabel). `seed.sql`
 berisi data awal penyakit + penanganan + langkah + pencegahan.
 Keduanya idempotent (aman dijalankan ulang).
+Foto lahan disimpan di Cloudinary dan URL-nya di kolom `lahan.foto_url`.
+Untuk database yang sudah ada, jalankan migrasi melalui Neon SQL Editor atau psql:
+
+```
+psql "$DATABASE_URL" -f backend/migrations/20261202_add_lahan_foto_url.sql
+```
 
 Jalankan sekali di DB kosong via Neon SQL Editor atau psql:
 
