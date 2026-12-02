@@ -93,6 +93,9 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
 
   void _scheduleDetailTour() {
     if (_detailTourScheduled) return;
+    // Saat masuk langsung ke tab Jadwal, biarkan panduan Jadwal yang tampil.
+    // Dua tour yang saling menutup bisa membuat tombol Next terasa macet.
+    if (_tabIndex == 1) return;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       _detailTourScheduled = true;
