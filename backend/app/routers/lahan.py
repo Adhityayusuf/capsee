@@ -1,5 +1,5 @@
 import uuid
-from datetime import date
+from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from pydantic import BaseModel, Field
@@ -11,6 +11,16 @@ from app.cloudinary_utils import CloudinaryUploadError, upload_ke_cloudinary
 from app.image_utils import kompres_gambar
 
 router = APIRouter(prefix="/api/lahan", tags=["Lahan"])
+
+# Aplikasi menampilkan 14 kartu jadwal berikutnya (hari yang punya agenda).
+# Generator menambah tanggal sesuai interval lahan sampai jumlah hari unik
+# mencapai angka ini, jadi daftar tidak pernah habis walau intervalnya panjang.
+JUMLAH_JADWAL_TAMPIL = 14
+
+# Batas aman agar interval 12 minggu tidak membuat jadwal bertahun-tahun ke
+# depan. Dalam setahun biasanya sudah cukup untuk 14 kartu pada interval
+# mingguan; interval sangat panjang akan menampilkan kartu seadanya.
+MAKS_HORIZON_HARI = 365
 
 
 class TambahLahanRequest(BaseModel):
@@ -39,6 +49,137 @@ class EditLahanRequest(BaseModel):
 
 
 # ─────────────────────────────────────────────────
+# Pembuat jadwal otomatis (siram & pupuk)
+# ─────────────────────────────────────────────────
+
+def _tanggal_berikut(anchor: date, langkah_hari: int, mulai: date) -> date:
+    """Tanggal jadwal pertama >= `mulai` setelah `anchor` dengan langkah tetap."""
+    if anchor >= mulai:
+        return anchor + timedelta(days=langkah_hari)
+    selisih = (mulai - anchor).days
+    kelipatan = (selisih + langkah_hari - 1) // langkah_hari
+    tanggal = anchor + timedelta(days=kelipatan * langkah_hari)
+    if tanggal < mulai:
+        tanggal += timedelta(days=langkah_hari)
+    return tanggal
+
+
+def _batas_jadwal(jadwal: list[tuple[date, int]], mulai: date) -> date:
+    """Tanggal terakhir yang perlu diisi agar ada `JUMLAH_JADWAL_TAMPIL` hari.
+
+    `jadwal` berisi pasangan (anchor, langkah_hari) untuk siram & pupuk.
+    Tanggal siram dan pupuk digabung; hari yang sama dihitung sekali karena
+    aplikasi menampilkannya dalam satu kartu.
+    """
+    berikutnya = [
+        _tanggal_berikut(anchor, langkah, mulai) for anchor, langkah in jadwal
+    ]
+    batas_aman = mulai + timedelta(days=MAKS_HORIZON_HARI)
+    unik: set[date] = set()
+    while len(unik) < JUMLAH_JADWAL_TAMPIL:
+        tanggal = min(berikutnya)
+        if tanggal > batas_aman:
+            break
+        unik.add(tanggal)
+        for i, t in enumerate(berikutnya):
+            if t == tanggal:
+                berikutnya[i] = t + timedelta(days=jadwal[i][1])
+    return max(unik) if unik else mulai
+
+
+def _isi_tanggal(
+    cur,
+    tabel: str,
+    id_lahan: str,
+    *,
+    anchor: date,
+    langkah_hari: int,
+    mulai: date,
+    batas: date,
+) -> None:
+    """Isi tanggal jadwal pada [tabel] sampai `batas`, tanpa duplikat.
+
+    `tabel` hanya boleh berasal dari pemanggil internal (bukan input pengguna).
+    """
+    cur.execute(
+        f"SELECT tanggal_jadwal FROM {tabel} "
+        "WHERE id_lahan = %s AND tanggal_jadwal >= %s",
+        (id_lahan, mulai),
+    )
+    sudah_ada = {baris[0] for baris in cur.fetchall()}
+
+    tanggal = _tanggal_berikut(anchor, langkah_hari, mulai)
+    baru: list[date] = []
+    while tanggal <= batas:
+        if tanggal not in sudah_ada:
+            baru.append(tanggal)
+        tanggal += timedelta(days=langkah_hari)
+
+    if baru:
+        cur.executemany(
+            f"INSERT INTO {tabel} (id, id_lahan, tanggal_jadwal) "
+            "VALUES (%s, %s, %s)",
+            [(str(uuid.uuid4()), id_lahan, t) for t in baru],
+        )
+
+
+def _isi_jadwal_otomatis(cur, id_lahan: str) -> None:
+    """Pastikan 14 kartu jadwal berikutnya (siram & pupuk) tersedia.
+
+    Mengikuti interval mingguan lahan dan tanggal terakhir dikerjakan.
+    Aman dipanggil berkali-kali: tanggal yang sudah ada tidak diduplikasi.
+    """
+    cur.execute(
+        """
+        SELECT tanggal_terakhir_siram, tanggal_terakhir_pupuk,
+               interval_siram_minggu, interval_pupuk_minggu
+        FROM lahan WHERE id = %s
+        """,
+        (id_lahan,),
+    )
+    baris = cur.fetchone()
+    if not baris:
+        return
+
+    # Kunci per lahan: permintaan siram & pupuk bisa datang bersamaan
+    # (Future.wait di Flutter), jadi pembuatan jadwal diserialkan agar
+    # tidak ada tanggal ganda.
+    cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (id_lahan,))
+
+    akhir_siram, akhir_pupuk, interval_siram, interval_pupuk = baris
+    cur.execute("SELECT CURRENT_DATE")
+    hari_ini = cur.fetchone()[0]
+    langkah_siram = max(1, int(interval_siram or 1)) * 7
+    langkah_pupuk = max(1, int(interval_pupuk or 1)) * 7
+    batas = _batas_jadwal(
+        [
+            (akhir_siram or hari_ini, langkah_siram),
+            (akhir_pupuk or hari_ini, langkah_pupuk),
+        ],
+        hari_ini,
+    )
+
+    _isi_tanggal(
+        cur,
+        "jadwal_penyiraman",
+        id_lahan,
+        anchor=akhir_siram or hari_ini,
+        langkah_hari=langkah_siram,
+        mulai=hari_ini,
+        batas=batas,
+    )
+    _isi_tanggal(
+        cur,
+        "jadwal_pemupukan",
+        id_lahan,
+        anchor=akhir_pupuk or hari_ini,
+        langkah_hari=langkah_pupuk,
+        mulai=hari_ini,
+        batas=batas,
+    )
+
+
+# ─────────────────────────────────────────────────
 # CRUD LAHAN
 # ─────────────────────────────────────────────────
 
@@ -64,27 +205,9 @@ def tambah_lahan(data: TambahLahanRequest, id_pengguna: str = Depends(verifikasi
         )
         lahan = row_to_dict(cur, cur.fetchone())
 
-        # Auto-generate jadwal penyiraman 7 hari ke depan.
-        # TODO: ganti dengan prakiraan hujan Open-Meteo agar hari hujan
-        # otomatis dilewati.
-        cur.executemany(
-            """
-            INSERT INTO jadwal_penyiraman (id, id_lahan, tanggal_jadwal)
-            VALUES (%s, %s, CURRENT_DATE + (%s || ' days')::interval)
-            """,
-            [(str(uuid.uuid4()), id_lahan, i) for i in range(1, 8)],
-        )
-
-        # Auto-generate jadwal pemupukan berikutnya
-        if data.tanggal_terakhir_pupuk:
-            cur.execute(
-                """
-                INSERT INTO jadwal_pemupukan (id, id_lahan, tanggal_jadwal)
-                VALUES (%s, %s, %s::date + (%s * 7 || ' days')::interval)
-                """,
-                (str(uuid.uuid4()), id_lahan, data.tanggal_terakhir_pupuk,
-                 data.interval_pupuk_minggu),
-            )
+        # Isi jadwal siram & pupuk sampai 14 hari ke depan sesuai interval
+        # yang dipilih petani saat menambah lahan.
+        _isi_jadwal_otomatis(cur, id_lahan)
 
         return {"lahan": lahan}
 
@@ -232,6 +355,7 @@ def jadwal_penyiraman(id_lahan: str, id_pengguna: str = Depends(verifikasi_token
     with get_db_connection() as conn:
         cur = conn.cursor()
         pastikan_lahan_milik_pengguna(cur, id_lahan, id_pengguna)
+        _isi_jadwal_otomatis(cur, id_lahan)
         cur.execute(
             "SELECT * FROM jadwal_penyiraman WHERE id_lahan = %s ORDER BY tanggal_jadwal ASC",
             (id_lahan,),
@@ -281,21 +405,14 @@ def selesai_penyiraman(
             (id_lahan,),
         )
 
-        # Ambil interval siram (mingguan) dari lahan
+        # Ambil interval siram terbaru, rapikan jadwal pending ke depan,
+        # lalu isi ulang sesuai interval supaya selalu bergulir.
         cur.execute(
-            "SELECT interval_siram_minggu FROM lahan WHERE id = %s",
+            "DELETE FROM jadwal_penyiraman WHERE id_lahan = %s "
+            "AND status = 'pending' AND tanggal_jadwal >= CURRENT_DATE",
             (id_lahan,),
         )
-        interval_siram = cur.fetchone()[0] or 1
-
-        # Auto-generate jadwal penyiraman berikutnya (seperti pemupukan)
-        cur.execute(
-            """
-            INSERT INTO jadwal_penyiraman (id, id_lahan, tanggal_jadwal)
-            VALUES (%s, %s, CURRENT_DATE + (%s * 7 || ' days')::interval)
-            """,
-            (str(uuid.uuid4()), id_lahan, interval_siram),
-        )
+        _isi_jadwal_otomatis(cur, id_lahan)
 
         # Catat ke log_aktivitas
         cur.execute(
@@ -319,6 +436,7 @@ def jadwal_pemupukan(id_lahan: str, id_pengguna: str = Depends(verifikasi_token)
     with get_db_connection() as conn:
         cur = conn.cursor()
         pastikan_lahan_milik_pengguna(cur, id_lahan, id_pengguna)
+        _isi_jadwal_otomatis(cur, id_lahan)
         cur.execute(
             "SELECT * FROM jadwal_pemupukan WHERE id_lahan = %s ORDER BY tanggal_jadwal ASC",
             (id_lahan,),
@@ -362,24 +480,19 @@ def selesai_pemupukan(
         )
         jadwal_updated = row_to_dict(cur, cur.fetchone())
 
-        # Ambil interval pupuk dari lahan
-        cur.execute("SELECT interval_pupuk_minggu FROM lahan WHERE id = %s", (id_lahan,))
-        interval = cur.fetchone()[0]
-
         # Update tanggal_terakhir_pupuk di lahan
         cur.execute(
             "UPDATE lahan SET tanggal_terakhir_pupuk = CURRENT_DATE, diperbarui_pada = now() WHERE id = %s",
             (id_lahan,),
         )
 
-        # Auto-generate jadwal pemupukan berikutnya
+        # Rapikan jadwal pending ke depan lalu isi ulang sesuai interval.
         cur.execute(
-            """
-            INSERT INTO jadwal_pemupukan (id, id_lahan, tanggal_jadwal)
-            VALUES (%s, %s, CURRENT_DATE + (%s * 7 || ' days')::interval)
-            """,
-            (str(uuid.uuid4()), id_lahan, interval),
+            "DELETE FROM jadwal_pemupukan WHERE id_lahan = %s "
+            "AND status = 'pending' AND tanggal_jadwal >= CURRENT_DATE",
+            (id_lahan,),
         )
+        _isi_jadwal_otomatis(cur, id_lahan)
 
         # Catat ke log_aktivitas
         cur.execute(

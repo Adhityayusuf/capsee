@@ -86,30 +86,6 @@ class LandCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-<<<<<<< HEAD
-              ClipRRect(
-                borderRadius: BorderRadius.circular(AppSpace.radiusTile),
-                child: SizedBox(
-                  width: 64,
-                  height: 64,
-                  child: (land['foto_url'] ?? '').toString().isNotEmpty
-                      ? Image.network(
-                          land['foto_url'].toString(),
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => Container(
-                            color: warning
-                                ? p.error.withValues(alpha: 0.12)
-                                : p.accentSoft,
-                            child: Icon(Icons.eco_rounded, color: color, size: 30),
-                          ),
-                        )
-                      : Container(
-                          color: warning
-                              ? p.error.withValues(alpha: 0.12)
-                              : p.accentSoft,
-                          child: Icon(Icons.eco_rounded, color: color, size: 30),
-                        ),
-=======
               Container(
                 width: 64,
                 height: 64,
@@ -122,7 +98,17 @@ class LandCard extends StatelessWidget {
                     color: color.withValues(alpha: 0.3),
                     width: 1.5,
                   ),
->>>>>>> bc5a12e2fe099b919c0760b42f8b48fa0fef6195
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(14.5),
+                  child: (land['foto_url'] ?? '').toString().isNotEmpty
+                      ? Image.network(
+                          land['foto_url'].toString(),
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) =>
+                              Icon(Icons.eco_rounded, color: color, size: 30),
+                        )
+                      : Icon(Icons.eco_rounded, color: color, size: 30),
                 ),
               ),
               const SizedBox(width: 12),
