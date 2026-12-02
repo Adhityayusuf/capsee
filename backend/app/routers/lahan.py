@@ -1,7 +1,9 @@
+import io
 import uuid
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from PIL import Image
 from pydantic import BaseModel, Field
 
 from app.access import pastikan_lahan_milik_pengguna
@@ -281,6 +283,16 @@ def edit_lahan(
         return {"lahan": row_to_dict(cur, row)}
 
 
+_ALLOWED_IMAGE_CONTENT_TYPES = {
+    "image/jpeg",
+    "image/jpg",
+    "image/png",
+    "image/webp",
+    "application/octet-stream",
+}
+_ALLOWED_PIL_FORMATS = {"JPEG", "PNG", "WEBP"}
+
+
 @router.put("/{id_lahan}/foto")
 async def upload_foto_lahan(
     id_lahan: str,
@@ -288,8 +300,11 @@ async def upload_foto_lahan(
     id_pengguna: str = Depends(verifikasi_token),
 ):
     """Unggah atau ganti foto utama satu lahan."""
-    if foto.content_type not in {"image/jpeg", "image/png", "image/webp"}:
-        raise HTTPException(status_code=415, detail="Format foto harus JPEG, PNG, atau WebP")
+    if foto.content_type and foto.content_type not in _ALLOWED_IMAGE_CONTENT_TYPES:
+        raise HTTPException(
+            status_code=415,
+            detail="Format foto harus JPEG, PNG, atau WebP",
+        )
 
     with get_db_connection() as conn:
         cur = conn.cursor()
@@ -301,7 +316,17 @@ async def upload_foto_lahan(
                 raise HTTPException(status_code=400, detail="File foto kosong")
             if len(foto_bytes) > 10 * 1024 * 1024:
                 raise HTTPException(status_code=413, detail="Ukuran foto maksimal 10 MB")
-            foto_terkompres = kompres_gambar(foto_bytes, kualitas=82, lebar_maksimal=1600)
+            with Image.open(io.BytesIO(foto_bytes)) as img_probe:
+                if img_probe.format not in _ALLOWED_PIL_FORMATS:
+                    raise HTTPException(
+                        status_code=415,
+                        detail="Format foto harus JPEG, PNG, atau WebP",
+                    )
+            foto_terkompres = kompres_gambar(
+                foto_bytes,
+                kualitas=82,
+                lebar_maksimal=1600,
+            )
         except HTTPException:
             raise
         except Exception:

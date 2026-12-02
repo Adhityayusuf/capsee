@@ -28,10 +28,8 @@ Future<Map<String, dynamic>> tambahLahan({
     'umur_tanaman_bulan': umurTanamanBulan,
     'interval_pupuk_minggu': intervalPupukMinggu,
     'interval_siram_minggu': intervalSiramMinggu,
-    if (tanggalTerakhirSiram != null)
-      'tanggal_terakhir_siram': tanggalTerakhirSiram,
-    if (tanggalTerakhirPupuk != null)
-      'tanggal_terakhir_pupuk': tanggalTerakhirPupuk,
+    'tanggal_terakhir_siram': ?tanggalTerakhirSiram,
+    'tanggal_terakhir_pupuk': ?tanggalTerakhirPupuk,
   };
 
   final res = await apiPost(
@@ -75,16 +73,21 @@ Future<Map<String, dynamic>> editLahan(
   if (provinsi != null) payload['provinsi'] = provinsi;
   if (kota != null) payload['kota'] = kota;
   if (kecamatan != null) payload['kecamatan'] = kecamatan;
-  if (umurTanamanBulan != null)
+  if (umurTanamanBulan != null) {
     payload['umur_tanaman_bulan'] = umurTanamanBulan;
-  if (tanggalTerakhirSiram != null)
+  }
+  if (tanggalTerakhirSiram != null) {
     payload['tanggal_terakhir_siram'] = tanggalTerakhirSiram;
-  if (tanggalTerakhirPupuk != null)
+  }
+  if (tanggalTerakhirPupuk != null) {
     payload['tanggal_terakhir_pupuk'] = tanggalTerakhirPupuk;
-  if (intervalPupukMinggu != null)
+  }
+  if (intervalPupukMinggu != null) {
     payload['interval_pupuk_minggu'] = intervalPupukMinggu;
-  if (intervalSiramMinggu != null)
+  }
+  if (intervalSiramMinggu != null) {
     payload['interval_siram_minggu'] = intervalSiramMinggu;
+  }
 
   final res = await apiPut(
     '/api/lahan/$idLahan',
