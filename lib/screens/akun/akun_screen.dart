@@ -8,11 +8,11 @@
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:showcaseview/showcaseview.dart';
 
 import '../../core/app_text.dart';
 import '../../core/app_theme.dart';
+import '../../core/appearance_preferences.dart';
 import '../../core/dashboard_style.dart';
 import '../../core/font_scale_scope.dart';
 import '../../core/theme_mode_scope.dart';
@@ -181,22 +181,22 @@ class _AkunScreenState extends State<AkunScreen> {
     return prov.isEmpty ? bagian : '$bagian • $prov';
   }
 
-  Future<void> _persistAppearance({
-    ThemeMode? themeMode,
-    AppFontSize? fontSize,
-  }) async {
-    final prefs = await SharedPreferences.getInstance();
-    if (themeMode != null) {
-      await prefs.setString('app_theme_mode', themeMode.name);
-    }
-    if (fontSize != null) {
-      await prefs.setString('app_font_scale', fontSize.name);
-    }
-  }
-
   void _showAppearanceSettings(BuildContext context) {
     final themeScope = ThemeModeScope.maybeOf(context);
     final fontScope = FontScaleScope.maybeOf(context);
+    final initialMode = themeScope?.value ?? ThemeMode.light;
+    final initialFont = fontScope?.value ?? AppFontSize.normal;
+    var saved = false;
+
+    const themeOptions = [
+      (mode: ThemeMode.light, label: 'Terang', icon: Icons.light_mode_rounded),
+      (mode: ThemeMode.dark, label: 'Gelap', icon: Icons.dark_mode_rounded),
+      (
+        mode: ThemeMode.system,
+        label: 'Sistem',
+        icon: Icons.settings_brightness_rounded,
+      ),
+    ];
 
     showModalBottomSheet<void>(
       context: context,
@@ -212,7 +212,9 @@ class _AkunScreenState extends State<AkunScreen> {
             return Container(
               decoration: BoxDecoration(
                 color: p.surface,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(20),
+                ),
               ),
               child: SafeArea(
                 child: SingleChildScrollView(
@@ -232,7 +234,10 @@ class _AkunScreenState extends State<AkunScreen> {
                         ),
                       ),
                       const SizedBox(height: 16),
-                      Text('Pengaturan Tampilan', style: AppText.headline(modalContext)),
+                      Text(
+                        'Pengaturan Tampilan',
+                        style: AppText.headline(modalContext),
+                      ),
                       const SizedBox(height: 4),
                       Text(
                         'Sesuaikan tema dan kenyamanan membaca teks aplikasi.',
@@ -241,54 +246,37 @@ class _AkunScreenState extends State<AkunScreen> {
                       const SizedBox(height: 20),
 
                       // Selector Tema
-                      Text('TEMA APLIKASI', style: AppText.overline(modalContext, color: p.icon)),
+                      Text(
+                        'TEMA APLIKASI',
+                        style: AppText.overline(modalContext, color: p.icon),
+                      ),
                       const SizedBox(height: 10),
                       Row(
                         children: [
-                          Expanded(
-                            child: _ThemeOptionChip(
-                              label: 'Terang',
-                              icon: Icons.light_mode_rounded,
-                              isSelected: currentMode == ThemeMode.light,
-                              onTap: () async {
-                                themeScope?.value = ThemeMode.light;
-                                setModalState(() {});
-                                await _persistAppearance(themeMode: ThemeMode.light);
-                              },
+                          for (var i = 0; i < themeOptions.length; i++) ...[
+                            if (i > 0) const SizedBox(width: 8),
+                            Expanded(
+                              child: _ThemeOptionChip(
+                                label: themeOptions[i].label,
+                                icon: themeOptions[i].icon,
+                                isSelected:
+                                    currentMode == themeOptions[i].mode,
+                                onTap: () {
+                                  themeScope?.value = themeOptions[i].mode;
+                                  setModalState(() {});
+                                },
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _ThemeOptionChip(
-                              label: 'Gelap',
-                              icon: Icons.dark_mode_rounded,
-                              isSelected: currentMode == ThemeMode.dark,
-                              onTap: () async {
-                                themeScope?.value = ThemeMode.dark;
-                                setModalState(() {});
-                                await _persistAppearance(themeMode: ThemeMode.dark);
-                              },
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _ThemeOptionChip(
-                              label: 'Sistem',
-                              icon: Icons.settings_brightness_rounded,
-                              isSelected: currentMode == ThemeMode.system,
-                              onTap: () async {
-                                themeScope?.value = ThemeMode.system;
-                                setModalState(() {});
-                                await _persistAppearance(themeMode: ThemeMode.system);
-                              },
-                            ),
-                          ),
+                          ],
                         ],
                       ),
                       const SizedBox(height: 24),
 
                       // Selector Ukuran Font
-                      Text('UKURAN HURUF', style: AppText.overline(modalContext, color: p.icon)),
+                      Text(
+                        'UKURAN HURUF',
+                        style: AppText.overline(modalContext, color: p.icon),
+                      ),
                       const SizedBox(height: 10),
                       Wrap(
                         spacing: 8,
@@ -299,19 +287,22 @@ class _AkunScreenState extends State<AkunScreen> {
                             label: Text(
                               size.label,
                               style: AppText.bodySm(modalContext).copyWith(
-                                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                                fontWeight: isSelected
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
                                 color: isSelected ? p.onPrimary : p.title,
                               ),
                             ),
                             selected: isSelected,
                             selectedColor: p.primary,
                             backgroundColor: p.surfaceAlt,
-                            side: BorderSide(color: isSelected ? p.primary : p.border),
-                            onSelected: (selected) async {
+                            side: BorderSide(
+                              color: isSelected ? p.primary : p.border,
+                            ),
+                            onSelected: (selected) {
                               if (selected) {
                                 fontScope?.value = size;
                                 setModalState(() {});
-                                await _persistAppearance(fontSize: size);
                               }
                             },
                           );
@@ -331,7 +322,10 @@ class _AkunScreenState extends State<AkunScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Pratinjau Teks', style: AppText.title(modalContext)),
+                            Text(
+                              'Pratinjau Teks',
+                              style: AppText.title(modalContext),
+                            ),
                             const SizedBox(height: 6),
                             Text(
                               'Teks ini memperlihatkan bagaimana judul, isi, dan tombol berubah secara responsif.',
@@ -340,7 +334,8 @@ class _AkunScreenState extends State<AkunScreen> {
                             const SizedBox(height: 12),
                             FilledButton.icon(
                               onPressed: () async {
-                                await _persistAppearance(
+                                saved = true;
+                                await AppearancePreferences.save(
                                   themeMode: themeScope?.value,
                                   fontSize: fontScope?.value,
                                 );
@@ -349,7 +344,9 @@ class _AkunScreenState extends State<AkunScreen> {
                                 if (!mounted) return;
                                 ScaffoldMessenger.of(this.context).showSnackBar(
                                   const SnackBar(
-                                    content: Text('Pengaturan tampilan berhasil disimpan'),
+                                    content: Text(
+                                      'Pengaturan tampilan berhasil disimpan',
+                                    ),
                                     duration: Duration(seconds: 2),
                                   ),
                                 );
@@ -368,7 +365,13 @@ class _AkunScreenState extends State<AkunScreen> {
           },
         );
       },
-    );
+    ).whenComplete(() {
+      // Batalkan pratinjau jika modal ditutup tanpa menekan "Simpan & Terapkan".
+      if (!saved) {
+        themeScope?.value = initialMode;
+        fontScope?.value = initialFont;
+      }
+    });
   }
 
   List<_MenuItem> _getAccountItems(BuildContext context) {

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/app_theme.dart';
+import 'core/appearance_preferences.dart';
 import 'core/font_scale_scope.dart';
 import 'core/theme_mode_scope.dart';
 import 'screens/splash/splash_screen.dart';
@@ -13,24 +13,12 @@ void main() async {
   await initBaseUrl();
   FeatureTour.register();
 
-  final prefs = await SharedPreferences.getInstance();
-  final savedTheme = prefs.getString('app_theme_mode');
-  final savedFont = prefs.getString('app_font_scale');
-
-  final initialThemeMode = ThemeMode.values.firstWhere(
-    (e) => e.name == savedTheme,
-    orElse: () => ThemeMode.light,
-  );
-
-  final initialFontSize = AppFontSize.values.firstWhere(
-    (e) => e.name == savedFont,
-    orElse: () => AppFontSize.normal,
-  );
+  final appearance = await AppearancePreferences.load();
 
   runApp(
     CapseeApp(
-      initialThemeMode: initialThemeMode,
-      initialFontSize: initialFontSize,
+      initialThemeMode: appearance.themeMode,
+      initialFontSize: appearance.fontSize,
     ),
   );
 }
