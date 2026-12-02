@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:http/http.dart' as http;
 import 'api_client.dart';
 
 // ─────────────────────────────────────────────────────────
@@ -86,6 +89,35 @@ Future<Map<String, dynamic>> editLahan(
     '/api/lahan/$idLahan',
     headers: await headerAuth(),
     body: jsonEncode(payload),
+  );
+  final body = parseResponse(res);
+  return body['lahan'] as Map<String, dynamic>;
+}
+
+/// Upload foto lahan ke backend untuk disimpan di Cloudinary dan Neon.
+Future<Map<String, dynamic>> uploadFotoLahan(
+  String idLahan, {
+  required Uint8List bytes,
+  String filename = 'foto_lahan.jpg',
+}) async {
+  final request = http.MultipartRequest(
+    'POST',
+    Uri.parse('$baseUrl/api/lahan/$idLahan/foto'),
+  )
+    ..headers.addAll(await headerAuthMultipart())
+    ..files.add(
+      http.MultipartFile.fromBytes('gambar', bytes, filename: filename),
+    );
+  final res = await apiSend(request);
+  final body = parseResponse(res);
+  return body['lahan'] as Map<String, dynamic>;
+}
+
+/// Hapus URL foto lahan dari database.
+Future<Map<String, dynamic>> hapusFotoLahan(String idLahan) async {
+  final res = await apiDelete(
+    '/api/lahan/$idLahan/foto',
+    headers: await headerAuth(),
   );
   final body = parseResponse(res);
   return body['lahan'] as Map<String, dynamic>;

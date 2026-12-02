@@ -1,5 +1,8 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:showcaseview/showcaseview.dart';
 
 import '../../core/app_text.dart';
@@ -58,11 +61,18 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
   // State Umur Tanaman
   late int _selectedAgeMonth;
 
+  Uint8List? _selectedPhotoBytes;
+  String? _existingPhotoUrl;
+  bool _photoRemoved = false;
+  bool _photoLoading = false;
+  String? _createdLandId;
+
   @override
   void initState() {
     super.initState();
     FeatureTour.register();
     final initial = widget.initial;
+    _existingPhotoUrl = initial?.photoUrl;
     _namaLahanController = TextEditingController(
       text: initial?.name ?? '',
     );
@@ -251,6 +261,67 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
 
   bool _isLoading = false;
 
+  Future<void> _pilihFoto(ImageSource source) async {
+    setState(() => _photoLoading = true);
+    try {
+      final file = await ImagePicker().pickImage(
+        source: source,
+        maxWidth: 1600,
+        imageQuality: 85,
+      );
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      setState(() {
+        _selectedPhotoBytes = bytes;
+        _photoRemoved = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      showErrorPopup(context, 'Gagal memilih foto: ${pesanError(e)}');
+    } finally {
+      if (mounted) setState(() => _photoLoading = false);
+    }
+  }
+
+  Future<void> _showPilihFoto() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Ambil dari kamera'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _pilihFoto(ImageSource.camera);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Pilih dari galeri'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _pilihFoto(ImageSource.gallery);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _hapusFoto() {
+    setState(() {
+      _selectedPhotoBytes = null;
+      _existingPhotoUrl = null;
+      _photoRemoved = true;
+    });
+  }
+
   Future<void> _simpanData() async {
     if (_namaLahanController.text.trim().isEmpty) {
       showErrorPopup(context, 'Nama lahan tidak boleh kosong.');
@@ -287,13 +358,10 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
     try {
       final nama = _namaLahanController.text.trim();
 
-      if (_isEdit) {
-        final id = widget.idLahan ?? widget.initial?.id;
-        if (id == null || id.isEmpty) {
-          throw ApiException('ID lahan tidak ditemukan.', 0);
-        }
+      String? savedId = widget.idLahan ?? widget.initial?.id ?? _createdLandId;
+      if (savedId != null && savedId.isNotEmpty) {
         await editLahan(
-          id,
+          savedId,
           nama: nama,
           provinsi: provinsi,
           kota: kota,
@@ -303,7 +371,7 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
           intervalSiramMinggu: intervalSiram,
         );
       } else {
-        await tambahLahan(
+        final saved = await tambahLahan(
           nama: nama,
           provinsi: provinsi,
           kota: kota,
@@ -314,6 +382,19 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
           tanggalTerakhirSiram: _tglSiram == null ? null : _iso(_tglSiram!),
           tanggalTerakhirPupuk: _tglPupuk == null ? null : _iso(_tglPupuk!),
         );
+        savedId = saved['id']?.toString();
+        _createdLandId = savedId;
+      }
+
+      if (savedId != null && savedId.isNotEmpty) {
+        if (_selectedPhotoBytes != null) {
+          await uploadFotoLahan(
+            savedId,
+            bytes: _selectedPhotoBytes!,
+          );
+        } else if (_photoRemoved) {
+          await hapusFotoLahan(savedId);
+        }
       }
 
       if (!mounted) return;
