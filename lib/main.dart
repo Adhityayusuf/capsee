@@ -61,17 +61,34 @@ class _CapseeAppState extends State<CapseeApp> {
       notifier: _themeMode,
       child: FontScaleScope(
         notifier: _fontSize,
-        child: ListenableBuilder(
-          listenable: Listenable.merge([_themeMode, _fontSize]),
-          builder: (context, _) {
-            final scale = _fontSize.value.scale;
-            return MaterialApp(
-              title: 'Capsee',
-              debugShowCheckedModeBanner: false,
-              themeMode: _themeMode.value,
-              theme: AppTheme.light(fontScale: scale),
-              darkTheme: AppTheme.dark(fontScale: scale),
-              home: const SplashScreen(),
+        child: MaterialApp(
+          title: 'Capsee',
+          debugShowCheckedModeBanner: false,
+          // MaterialApp stays mounted while appearance settings change. The
+          // reactive Theme below updates only the app content subtree.
+          theme: AppTheme.light(),
+          darkTheme: AppTheme.dark(),
+          themeMode: ThemeMode.system,
+          home: const SplashScreen(),
+          builder: (context, child) {
+            return ListenableBuilder(
+              listenable: Listenable.merge([_themeMode, _fontSize]),
+              builder: (context, _) {
+                final brightness = switch (_themeMode.value) {
+                  ThemeMode.light => Brightness.light,
+                  ThemeMode.dark => Brightness.dark,
+                  ThemeMode.system => MediaQuery.platformBrightnessOf(context),
+                };
+                final scale = _fontSize.value.scale;
+                final theme = brightness == Brightness.dark
+                    ? AppTheme.dark(fontScale: scale)
+                    : AppTheme.light(fontScale: scale);
+
+                return Theme(
+                  data: theme,
+                  child: child ?? const SizedBox.shrink(),
+                );
+              },
             );
           },
         ),

@@ -109,10 +109,7 @@ class _AkunScreenState extends State<AkunScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted || !widget.isActive || _isLoading) return;
       _tourScheduled = true;
-      await FeatureTour.start(
-        pageKey: 'akun',
-        keys: _tutorialKeys,
-      );
+      await FeatureTour.start(pageKey: 'akun', keys: _tutorialKeys);
     });
   }
 
@@ -181,7 +178,10 @@ class _AkunScreenState extends State<AkunScreen> {
     return prov.isEmpty ? bagian : '$bagian • $prov';
   }
 
-  void _showAppearanceSettings(BuildContext context) {
+  Future<void> _showAppearanceSettings(BuildContext context) async {
+    // The showcase overlay also depends on font/theme inherited widgets.
+    // Remove it before changing appearance or opening the modal route.
+    FeatureTour.dismiss();
     final themeScope = ThemeModeScope.maybeOf(context);
     final fontScope = FontScaleScope.maybeOf(context);
     final initialMode = themeScope?.value ?? ThemeMode.light;
@@ -198,7 +198,7 @@ class _AkunScreenState extends State<AkunScreen> {
       ),
     ];
 
-    showModalBottomSheet<void>(
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -259,8 +259,7 @@ class _AkunScreenState extends State<AkunScreen> {
                               child: _ThemeOptionChip(
                                 label: themeOptions[i].label,
                                 icon: themeOptions[i].icon,
-                                isSelected:
-                                    currentMode == themeOptions[i].mode,
+                                isSelected: currentMode == themeOptions[i].mode,
                                 onTap: () {
                                   themeScope?.value = themeOptions[i].mode;
                                   setModalState(() {});
@@ -334,11 +333,11 @@ class _AkunScreenState extends State<AkunScreen> {
                             const SizedBox(height: 12),
                             FilledButton.icon(
                               onPressed: () async {
-                                saved = true;
                                 await AppearancePreferences.save(
                                   themeMode: themeScope?.value,
                                   fontSize: fontScope?.value,
                                 );
+                                saved = true;
                                 if (!sheetContext.mounted) return;
                                 Navigator.of(sheetContext).pop();
                                 if (!mounted) return;
@@ -365,10 +364,18 @@ class _AkunScreenState extends State<AkunScreen> {
           },
         );
       },
-    ).whenComplete(() {
-      // Batalkan pratinjau jika modal ditutup tanpa menekan "Simpan & Terapkan".
-      if (!saved) {
+    );
+
+    if (!mounted || saved) return;
+
+    // Restore an unsaved preview after the bottom-sheet route has fully
+    // dismissed, avoiding inherited-widget updates during route teardown.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (themeScope?.value != initialMode) {
         themeScope?.value = initialMode;
+      }
+      if (fontScope?.value != initialFont) {
         fontScope?.value = initialFont;
       }
     });
@@ -390,9 +397,10 @@ class _AkunScreenState extends State<AkunScreen> {
         title: 'Edit Profil',
         subtitle: 'Ubah identitas, foto profil, dan kontak lahan',
         onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const EditProfileScreen()),
-          );
+          FeatureTour.dismiss();
+          Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const EditProfileScreen()));
         },
       ),
       _MenuItem(
@@ -414,7 +422,9 @@ class _AkunScreenState extends State<AkunScreen> {
         onTap: () {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Pengaturan notifikasi mengikuti prakiraan cuaca per lahan.'),
+              content: Text(
+                'Pengaturan notifikasi mengikuti prakiraan cuaca per lahan.',
+              ),
             ),
           );
         },
@@ -442,9 +452,9 @@ class _AkunScreenState extends State<AkunScreen> {
         title: 'Panduan & FAQ Petani',
         subtitle: 'Solusi penyakit cabai, dosis pupuk, & tutorial',
         onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const BantuanFaqScreen()),
-          );
+          Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const BantuanFaqScreen()));
         },
       ),
       _MenuItem(
@@ -453,9 +463,9 @@ class _AkunScreenState extends State<AkunScreen> {
         title: 'Syarat dan Ketentuan',
         subtitle: 'Ketentuan layanan aplikasi',
         onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const SyaratScreen()),
-          );
+          Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const SyaratScreen()));
         },
       ),
       _MenuItem(
@@ -464,9 +474,9 @@ class _AkunScreenState extends State<AkunScreen> {
         title: 'Kebijakan Privasi',
         subtitle: 'Privasi data agrikultur Anda',
         onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const PrivasiScreen()),
-          );
+          Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const PrivasiScreen()));
         },
       ),
       _MenuItem(
@@ -549,7 +559,8 @@ class _AkunScreenState extends State<AkunScreen> {
           Showcase(
             key: _logoutTourKey,
             title: 'Keluar akun',
-            description: 'Gunakan tombol ini jika ingin keluar dari akun Capsee.',
+            description:
+                'Gunakan tombol ini jika ingin keluar dari akun Capsee.',
             child: _buildLogout(),
           ),
           const SizedBox(height: 24),
@@ -631,9 +642,9 @@ class _AkunScreenState extends State<AkunScreen> {
                                     _lokasiSingkat(),
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
-                                    style: AppText.bodySm(context).copyWith(
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                                    style: AppText.bodySm(
+                                      context,
+                                    ).copyWith(fontWeight: FontWeight.w600),
                                   ),
                                 ),
                               ],
@@ -720,15 +731,18 @@ class _AkunScreenState extends State<AkunScreen> {
               Expanded(
                 child: Text(
                   'Lahan Aktif',
-                  style: AppText.bodySm(context).copyWith(fontWeight: FontWeight.w600),
+                  style: AppText.bodySm(
+                    context,
+                  ).copyWith(fontWeight: FontWeight.w600),
                 ),
               ),
               const SizedBox(width: 8),
               Text(
                 '2 Petak Terdaftar',
-                style: AppText.bodySm(context, color: p.title).copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
+                style: AppText.bodySm(
+                  context,
+                  color: p.title,
+                ).copyWith(fontWeight: FontWeight.w600),
               ),
             ],
           ),
@@ -795,7 +809,10 @@ class _AkunScreenState extends State<AkunScreen> {
                   style: AppText.overline(context, color: p.icon),
                 ),
               ),
-              Text(trailing, style: AppText.micro(context, color: trailingColor)),
+              Text(
+                trailing,
+                style: AppText.micro(context, color: trailingColor),
+              ),
             ],
           ),
         ),
@@ -810,7 +827,9 @@ class _AkunScreenState extends State<AkunScreen> {
                   if (i != items.length - 1)
                     Container(
                       height: 1,
-                      margin: const EdgeInsets.symmetric(horizontal: AppSpace.card),
+                      margin: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.card,
+                      ),
                       color: p.border,
                     ),
                 ],
@@ -882,7 +901,10 @@ class _AkunScreenState extends State<AkunScreen> {
                 (route) => false,
               );
             },
-            child: Text('Keluar', style: AppText.subtitle(context, color: p.error)),
+            child: Text(
+              'Keluar',
+              style: AppText.subtitle(context, color: p.error),
+            ),
           ),
         ],
       ),
@@ -898,14 +920,20 @@ class _AkunScreenState extends State<AkunScreen> {
           children: [
             Icon(Icons.psychology_outlined, size: 16, color: p.icon),
             const SizedBox(width: 6),
-            Text('CAPSEE PRECISION AGRI', style: AppText.overline(context, color: p.icon)),
+            Text(
+              'CAPSEE PRECISION AGRI',
+              style: AppText.overline(context, color: p.icon),
+            ),
           ],
         ),
         const SizedBox(height: 4),
         Text(
           'Versi 2.4.0 (Build 2024.11) • Sistem Terenkripsi',
           textAlign: TextAlign.center,
-          style: AppText.bodySm(context, color: p.subtitle.withValues(alpha: 0.8)),
+          style: AppText.bodySm(
+            context,
+            color: p.subtitle.withValues(alpha: 0.8),
+          ),
         ),
       ],
     );
@@ -943,7 +971,9 @@ class _MenuTile extends StatelessWidget {
                     item.title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: AppText.subtitle(context).copyWith(fontWeight: FontWeight.w600),
+                    style: AppText.subtitle(
+                      context,
+                    ).copyWith(fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 2),
                   Text(
@@ -995,9 +1025,15 @@ class _ThemeOptionChip extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 label,
-                style: AppText.micro(context, color: isSelected ? p.onPrimary : p.title).copyWith(
-                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                ),
+                style:
+                    AppText.micro(
+                      context,
+                      color: isSelected ? p.onPrimary : p.title,
+                    ).copyWith(
+                      fontWeight: isSelected
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                    ),
               ),
             ],
           ),

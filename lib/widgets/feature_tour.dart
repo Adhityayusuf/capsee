@@ -100,6 +100,17 @@ class FeatureTour {
     _registered = true;
   }
 
+  /// Hentikan tutorial aktif atau callback tutorial yang masih menunggu.
+  /// Dipakai sebelum membuka modal/navigasi yang mengubah widget tree.
+  static void dismiss() {
+    _generation++;
+    final showcaseView = ShowcaseView.get();
+    if (showcaseView.isShowcaseRunning) {
+      showcaseView.dismiss();
+    }
+    _clearActiveTour();
+  }
+
   /// Menjalankan ulang tutorial halaman tertentu dari langkah pertama.
   static Future<void> replay({
     required String pageKey,
@@ -147,11 +158,7 @@ class FeatureTour {
     _activeKeys = List<GlobalKey>.unmodifiable(keys);
 
     _configureTooltipActions(showcaseView, keys);
-    _scheduleStart(
-      pageKey: pageKey,
-      keys: keys,
-      generation: generation,
-    );
+    _scheduleStart(pageKey: pageKey, keys: keys, generation: generation);
   }
 
   static void _configureTooltipActions(
@@ -175,10 +182,9 @@ class FeatureTour {
           valueListenable: _progressText,
           builder: (context, text, _) => Text(
             text,
-            style: AppText.micro(context).copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w700,
-            ),
+            style: AppText.micro(
+              context,
+            ).copyWith(color: Colors.white, fontWeight: FontWeight.w700),
           ),
         ),
       ),
