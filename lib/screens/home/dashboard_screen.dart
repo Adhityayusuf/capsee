@@ -5,6 +5,7 @@ import '../../core/app_colors.dart';
 import '../../core/app_text.dart';
 import '../../core/app_theme.dart';
 import '../../core/dashboard_style.dart';
+import '../../core/date_time_utils.dart';
 import '../../core/theme_mode_scope.dart';
 import '../../models/land_data.dart';
 import '../../widgets/popup_notifikasi.dart';
@@ -142,8 +143,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           final riwayat = await getRiwayatScan(id);
           for (final s in riwayat) {
             final waktu =
-                DateTime.tryParse((s['dipindai_pada'] ?? '').toString()) ??
-                DateTime.now();
+                parseServerDateTime(s['dipindai_pada']) ?? DateTime.now();
             history.add(
               ScanHistoryItem(
                 imagePath: '',
@@ -261,8 +261,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           final riwayat = await getRiwayatScan(id);
           for (final s in riwayat) {
             final waktu =
-                DateTime.tryParse((s['dipindai_pada'] ?? '').toString()) ??
-                DateTime.now();
+                parseServerDateTime(s['dipindai_pada']) ?? DateTime.now();
             history.add(
               ScanHistoryItem(
                 imagePath: '',
@@ -587,10 +586,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       decoration: BoxDecoration(
         color: p.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: p.accent.withValues(alpha: .45),
-          width: 1.5,
-        ),
+        border: Border.all(color: p.accent.withValues(alpha: .45), width: 1.5),
         boxShadow: [
           BoxShadow(
             color: p.shadow,
@@ -632,10 +628,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       style: AppText.subtitle(
                         context,
                         color: p.title,
-                      ).copyWith(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 16,
-                      ),
+                      ).copyWith(fontWeight: FontWeight.w800, fontSize: 16),
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -1181,10 +1174,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       decoration: BoxDecoration(
         color: p.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: p.accent.withValues(alpha: .35),
-          width: 1.5,
-        ),
+        border: Border.all(color: p.accent.withValues(alpha: .35), width: 1.5),
         boxShadow: [
           BoxShadow(
             color: p.shadow,
@@ -1221,10 +1211,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: AppText.headline(
-                        context,
-                        color: p.title,
-                      ).copyWith(
+                      style: AppText.headline(context, color: p.title).copyWith(
                         fontSize: 17,
                         fontWeight: FontWeight.w800,
                         letterSpacing: -0.2,
@@ -1246,7 +1233,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               location,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: AppText.caption(context, color: p.subtitle),
+                              style: AppText.caption(
+                                context,
+                                color: p.subtitle,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -1258,9 +1248,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         ],
                         Text(
                           'Umur $age bln',
-                          style: AppText.caption(context, color: p.subtitle).copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
+                          style: AppText.caption(
+                            context,
+                            color: p.subtitle,
+                          ).copyWith(fontWeight: FontWeight.w600),
                         ),
                       ],
                     ),

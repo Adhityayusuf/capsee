@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/dashboard_style.dart';
 import '../../core/app_text.dart';
 import '../../core/app_theme.dart';
+import '../../core/date_time_utils.dart';
 import '../../services/services.dart';
 import '../../widgets/dashboard_header.dart';
 import '../../widgets/ui_kit.dart';
@@ -105,10 +106,7 @@ class _ScanDetailScreenState extends State<ScanDetailScreen> {
 
     final status = (scan['status_hasil'] ?? '').toString();
     final isSehat = status == 'sehat';
-    final tanggal = (scan['dipindai_pada'] ?? '').toString().replaceAll(
-      'T',
-      ' ',
-    );
+    final tanggal = formatLocalDateTime(scan['dipindai_pada']);
     final skor = scan['skor_keyakinan']?.toString() ?? '-';
     final bagian = (scan['bagian_tanaman'] ?? '-').toString();
     final labelHasil = (scan['label_hasil'] ?? '').toString().trim();
@@ -187,7 +185,8 @@ class _ScanDetailScreenState extends State<ScanDetailScreen> {
             ],
           ),
         ),
-        if (penyakit != null && (penyakit['penanganan'] ?? '').toString().trim().isNotEmpty) ...[
+        if (penyakit != null &&
+            (penyakit['penanganan'] ?? '').toString().trim().isNotEmpty) ...[
           const SizedBox(height: AppSpace.gapMd),
           const SectionHeader(
             icon: Icons.medical_services_outlined,
