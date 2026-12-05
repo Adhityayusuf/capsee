@@ -17,7 +17,7 @@ class HasilScanTidakSehatPage extends StatelessWidget {
     return Scaffold(
       backgroundColor: dashboardBackgroundColor(context),
       appBar: PreferredSize(
-        preferredSize: const Size.fromHeight(54),
+        preferredSize: Size.fromHeight(DashboardHeader.preferredHeight(context)),
         child: SafeArea(
           bottom: false,
           child: DashboardHeader(
