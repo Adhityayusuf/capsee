@@ -25,15 +25,20 @@ const _kImgCabai =
 const _kImgAgronom =
     'https://lh3.googleusercontent.com/aida-public/AB6AXuBM6NLnlnqrivMI7Ed64tnTKqFNmzKflCK8vA0hOC76qRXit1P1O-mmjC23y7vCO4AfA7bf7LnejWOeu3A2GR1buqsN5ANUYk8aaWUw0Ute0wKOMrVOv3ZuyEEPT5ZtAL1YGS1JLVvm55oYSqDS8iJmlS7Q0V3EYQc-g9oY37t0V1jRU9GiwrqbSKWKrdZUSNhgd-kgu643EykrqNrakxYXPMKrLAoGobrwiaWg8puweeg_dcNIss86sQ';
 
-TextStyle _ts(double size, double height, FontWeight w, Color color,
-        {double? letterSpacing}) =>
-    GoogleFonts.plusJakartaSans(
-      fontSize: size,
-      height: height / size,
-      fontWeight: w,
-      color: color,
-      letterSpacing: letterSpacing,
-    );
+TextStyle _ts(
+  BuildContext context,
+  double size,
+  double height,
+  FontWeight w,
+  Color color, {
+  double? letterSpacing,
+}) => GoogleFonts.plusJakartaSans(
+  fontSize: AppText.scaledSize(context, size),
+  height: height / size,
+  fontWeight: w,
+  color: color,
+  letterSpacing: letterSpacing,
+);
 
 /// Teks dengan potongan tebal. Gunakan `_b('...')` untuk bagian bold.
 class _Seg {
@@ -43,17 +48,17 @@ class _Seg {
 }
 
 Text _rich(List<_Seg> segs, TextStyle base) => Text.rich(
-      TextSpan(
-        style: base,
-        children: [
-          for (final s in segs)
-            TextSpan(
-              text: s.text,
-              style: s.bold ? base.copyWith(fontWeight: FontWeight.w700) : null,
-            ),
-        ],
-      ),
-    );
+  TextSpan(
+    style: base,
+    children: [
+      for (final s in segs)
+        TextSpan(
+          text: s.text,
+          style: s.bold ? base.copyWith(fontWeight: FontWeight.w700) : null,
+        ),
+    ],
+  ),
+);
 
 enum _AgreeState { idle, saving, saved }
 
@@ -109,7 +114,9 @@ class _SyaratScreenState extends State<SyaratScreen> {
       if (!mounted) return;
       setState(() => _agree = _AgreeState.idle);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Gagal menyimpan persetujuan. Coba lagi.')),
+        const SnackBar(
+          content: Text('Gagal menyimpan persetujuan. Coba lagi.'),
+        ),
       );
       return;
     }
@@ -174,7 +181,10 @@ class _SyaratScreenState extends State<SyaratScreen> {
           color: context.palette.surface.withValues(alpha: 0.95),
           boxShadow: [
             BoxShadow(
-                color: context.palette.shadow, blurRadius: 8, offset: const Offset(0, 1)),
+              color: context.palette.shadow,
+              blurRadius: 8,
+              offset: const Offset(0, 1),
+            ),
           ],
         ),
         child: SafeArea(
@@ -188,11 +198,15 @@ class _SyaratScreenState extends State<SyaratScreen> {
                   IconButton(
                     tooltip: 'Kembali',
                     onPressed: () => Navigator.maybePop(context),
-                    icon: Icon(Icons.arrow_back,
-                        size: 24, color: context.palette.title),
+                    icon: Icon(
+                      Icons.arrow_back,
+                      size: 24,
+                      color: context.palette.title,
+                    ),
                     style: IconButton.styleFrom(
-                        minimumSize: const Size(44, 44),
-                        shape: const CircleBorder()),
+                      minimumSize: const Size(44, 44),
+                      shape: const CircleBorder(),
+                    ),
                   ),
                   Expanded(
                     child: Text(
@@ -217,12 +231,17 @@ class _SyaratScreenState extends State<SyaratScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const StatusBadge(label: 'Versi Dokumen: 2.4.0', kind: BadgeKind.success),
+        const StatusBadge(
+          label: 'Versi Dokumen: 2.4.0',
+          kind: BadgeKind.success,
+        ),
         const SizedBox(height: 4),
         Text('Syarat & Ketentuan', style: AppText.display(context)),
         const SizedBox(height: 4),
-        Text('Terakhir diperbarui: 15 Mei 2024',
-            style: AppText.caption(context, color: context.palette.hint)),
+        Text(
+          'Terakhir diperbarui: 15 Mei 2024',
+          style: AppText.caption(context, color: context.palette.hint),
+        ),
       ],
     );
   }
@@ -234,7 +253,13 @@ class _SyaratScreenState extends State<SyaratScreen> {
       decoration: BoxDecoration(
         color: context.palette.surfaceAlt,
         borderRadius: BorderRadius.circular(AppSpace.radiusCard),
-        boxShadow: [BoxShadow(color: context.palette.shadow, blurRadius: 3, offset: const Offset(0, 1))],
+        boxShadow: [
+          BoxShadow(
+            color: context.palette.shadow,
+            blurRadius: 3,
+            offset: const Offset(0, 1),
+          ),
+        ],
       ),
       child: Stack(
         children: [
@@ -262,29 +287,48 @@ class _SyaratScreenState extends State<SyaratScreen> {
                       height: 48,
                       decoration: BoxDecoration(
                         color: context.palette.primary,
-                        borderRadius:
-                            BorderRadius.circular(AppSpace.radiusTile),
-                        boxShadow: [BoxShadow(color: context.palette.shadow, blurRadius: 3, offset: const Offset(0, 1))],
+                        borderRadius: BorderRadius.circular(
+                          AppSpace.radiusTile,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: context.palette.shadow,
+                            blurRadius: 3,
+                            offset: const Offset(0, 1),
+                          ),
+                        ],
                       ),
-                      child: Icon(Icons.verified_user_outlined,
-                          size: 24, color: context.palette.onPrimary),
+                      child: Icon(
+                        Icons.verified_user_outlined,
+                        size: 24,
+                        color: context.palette.onPrimary,
+                      ),
                     ),
                     const SizedBox(width: 16),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Panduan Kemitraan Digital',
-                              style: AppText.title(context)),
+                          Text(
+                            'Panduan Kemitraan Digital',
+                            style: AppText.title(context),
+                          ),
                           const SizedBox(height: 4),
                           _rich(
                             const [
                               _Seg('Selamat datang di ekosistem '),
                               _Seg('Capsee', true),
                               _Seg(
-                                  '. Kami berdedikasi menjaga kedaulatan data perkebunan cabai Anda serta memberikan wawasan agronomis cerdas yang aman, etis, dan transparan.'),
+                                '. Kami berdedikasi menjaga kedaulatan data perkebunan cabai Anda serta memberikan wawasan agronomis cerdas yang aman, etis, dan transparan.',
+                              ),
                             ],
-                            _ts(14, 22, FontWeight.w400, context.palette.subtitle),
+                            _ts(
+                              context,
+                              14,
+                              22,
+                              FontWeight.w400,
+                              context.palette.subtitle,
+                            ),
                           ),
                         ],
                       ),
@@ -300,13 +344,22 @@ class _SyaratScreenState extends State<SyaratScreen> {
                   ),
                   child: Row(
                     children: [
-                      Icon(Icons.diversity_3,
-                          size: 18, color: context.palette.accent),
+                      Icon(
+                        Icons.diversity_3,
+                        size: 18,
+                        color: context.palette.accent,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           'Dengan mengakses atau melanjutkan aplikasi Capsee, Anda menyepakati asas keterbukaan dan pedoman teknis berikut.',
-                          style: _ts(12, 19, FontWeight.w400, context.palette.subtitle),
+                          style: _ts(
+                            context,
+                            12,
+                            19,
+                            FontWeight.w400,
+                            context.palette.subtitle,
+                          ),
                         ),
                       ),
                     ],
@@ -338,8 +391,16 @@ class _SyaratScreenState extends State<SyaratScreen> {
             child: Container(
               alignment: Alignment.center,
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text(_navLabels[i],
-                  style: _ts(12, 16, FontWeight.w600, context.palette.subtitle)),
+              child: Text(
+                _navLabels[i],
+                style: _ts(
+                  context,
+                  12,
+                  16,
+                  FontWeight.w600,
+                  context.palette.subtitle,
+                ),
+              ),
             ),
           ),
         ),
@@ -365,8 +426,10 @@ class _SyaratScreenState extends State<SyaratScreen> {
                 color: context.palette.surfaceAlt,
                 borderRadius: BorderRadius.circular(AppSpace.radiusTile),
               ),
-              child: Text('${index + 1}',
-                  style: AppText.headline(context, color: context.palette.accent)),
+              child: Text(
+                '${index + 1}',
+                style: AppText.headline(context, color: context.palette.accent),
+              ),
             ),
           ),
           const SizedBox(height: AppSpace.page),
@@ -376,8 +439,10 @@ class _SyaratScreenState extends State<SyaratScreen> {
     );
   }
 
-  TextStyle get _body => _ts(14, 22, FontWeight.w400, context.palette.subtitle);
-  TextStyle get _small => _ts(12, 19, FontWeight.w400, context.palette.subtitle);
+  TextStyle get _body =>
+      _ts(context, 14, 22, FontWeight.w400, context.palette.subtitle);
+  TextStyle get _small =>
+      _ts(context, 12, 19, FontWeight.w400, context.palette.subtitle);
 
   // ───────── Pasal 1 ─────────
   Widget _pasal1() {
@@ -394,13 +459,15 @@ class _SyaratScreenState extends State<SyaratScreen> {
             _checkItem([
               const _Seg('Layanan Capsee: ', true),
               const _Seg(
-                  'Mencakup modul pemindaian daun via kamera ponsel pintar, diagnosis patogen daun otomatis, dan pencatatan riwayat plot lahan budidaya.'),
+                'Mencakup modul pemindaian daun via kamera ponsel pintar, diagnosis patogen daun otomatis, dan pencatatan riwayat plot lahan budidaya.',
+              ),
             ]),
             const SizedBox(height: 8),
             _checkItem([
               const _Seg('Pengguna: ', true),
               const _Seg(
-                  'Petani, mandor kebun, kelompok tani (Poktan), maupun praktisi riset botani yang terdaftar secara sah.'),
+                'Petani, mandor kebun, kelompok tani (Poktan), maupun praktisi riset botani yang terdaftar secara sah.',
+              ),
             ]),
           ],
         ),
@@ -414,7 +481,11 @@ class _SyaratScreenState extends State<SyaratScreen> {
       children: [
         Padding(
           padding: const EdgeInsets.only(top: 2),
-          child: Icon(Icons.check_circle_outline, size: 18, color: context.palette.accent),
+          child: Icon(
+            Icons.check_circle_outline,
+            size: 18,
+            color: context.palette.accent,
+          ),
         ),
         const SizedBox(width: 8),
         Expanded(child: _rich(segs, _small)),
@@ -430,11 +501,17 @@ class _SyaratScreenState extends State<SyaratScreen> {
         style: _body,
       ),
       const SizedBox(height: 16),
-      _tintedItem(Icons.shield_outlined, context.palette.accent,
-          'Kerahasiaan nomor ponsel terdaftar, kata sandi, dan kode OTP adalah kewajiban mutlak pemilik akun.'),
+      _tintedItem(
+        Icons.shield_outlined,
+        context.palette.accent,
+        'Kerahasiaan nomor ponsel terdaftar, kata sandi, dan kode OTP adalah kewajiban mutlak pemilik akun.',
+      ),
       const SizedBox(height: 8),
-      _tintedItem(Icons.pin_drop_outlined, context.palette.accent,
-          'Pengguna wajib mencantumkan lokasi koordinat bedengan atau petak lahan yang sebenarnya guna kalibrasi sensor cuaca mikro.'),
+      _tintedItem(
+        Icons.pin_drop_outlined,
+        context.palette.accent,
+        'Pengguna wajib mencantumkan lokasi koordinat bedengan atau petak lahan yang sebenarnya guna kalibrasi sensor cuaca mikro.',
+      ),
     ]);
   }
 
@@ -477,13 +554,19 @@ class _SyaratScreenState extends State<SyaratScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('PRINSIP KEBERLANJUTAN',
-                    style: AppText.overline(context,
-                        color: context.palette.accent)),
-                Text('Agronomi Presisi Ramah Lingkungan',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.subtitle(context)),
+                Text(
+                  'PRINSIP KEBERLANJUTAN',
+                  style: AppText.overline(
+                    context,
+                    color: context.palette.accent,
+                  ),
+                ),
+                Text(
+                  'Agronomi Presisi Ramah Lingkungan',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.subtitle(context),
+                ),
                 Text(
                   'Efisiensi penggunaan input kimiawi melalui deteksi sedini mungkin.',
                   maxLines: 1,
@@ -517,13 +600,20 @@ class _SyaratScreenState extends State<SyaratScreen> {
           children: [
             Row(
               children: [
-                Icon(Icons.warning_amber_rounded,
-                    size: 20, color: context.palette.error),
+                Icon(
+                  Icons.warning_amber_rounded,
+                  size: 20,
+                  color: context.palette.error,
+                ),
                 const SizedBox(width: 4),
                 Expanded(
-                  child: Text('Penting: Panduan Pendukung Keputusan',
-                      style: AppText.subtitle(context,
-                          color: context.palette.error)),
+                  child: Text(
+                    'Penting: Panduan Pendukung Keputusan',
+                    style: AppText.subtitle(
+                      context,
+                      color: context.palette.error,
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -541,15 +631,13 @@ class _SyaratScreenState extends State<SyaratScreen> {
   // ───────── Pasal 4 ─────────
   Widget _pasal4() {
     return _section(3, 'Data Lahan & Hak Cipta', [
-      _rich(
-        const [
-          _Seg(
-              'Semua foto daun, koordinat GPS petak, dan catatan agronomi yang Anda unggah tetap merupakan '),
-          _Seg('hak kepemilikan Anda', true),
-          _Seg('.'),
-        ],
-        _body,
-      ),
+      _rich(const [
+        _Seg(
+          'Semua foto daun, koordinat GPS petak, dan catatan agronomi yang Anda unggah tetap merupakan ',
+        ),
+        _Seg('hak kepemilikan Anda', true),
+        _Seg('.'),
+      ], _body),
       const SizedBox(height: 8),
       Text(
         'Dengan mengunggah sampel citra, Anda memberikan lisensi non-eksklusif dan anonim kepada tim Capsee untuk memproses citra demi penyempurnaan akurasi dataset model saraf tiruan petani Indonesia.',
@@ -570,8 +658,10 @@ class _SyaratScreenState extends State<SyaratScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Enkripsi Data Standar Industri',
-                      style: AppText.subtitle(context)),
+                  Text(
+                    'Enkripsi Data Standar Industri',
+                    style: AppText.subtitle(context),
+                  ),
                   Text(
                     'Seluruh data riwayat petak tersimpan aman di server terenkripsi.',
                     style: AppText.bodySm(context),
@@ -593,11 +683,17 @@ class _SyaratScreenState extends State<SyaratScreen> {
         style: _body,
       ),
       const SizedBox(height: 16),
-      _tintedItem(Icons.thunderstorm_outlined, context.palette.icon,
-          'Keadaan kahar (force majeure) mencakup anomali iklim ekstrem (El Niño/La Niña), badai, kekeringan, atau banjir bandang.'),
+      _tintedItem(
+        Icons.thunderstorm_outlined,
+        context.palette.icon,
+        'Keadaan kahar (force majeure) mencakup anomali iklim ekstrem (El Niño/La Niña), badai, kekeringan, atau banjir bandang.',
+      ),
       const SizedBox(height: 8),
-      _tintedItem(Icons.science_outlined, context.palette.icon,
-          'Kekeliruan dosis pencampuran bahan aktif pestisida yang dilakukan secara mandiri di luar panduan kemasan produk.'),
+      _tintedItem(
+        Icons.science_outlined,
+        context.palette.icon,
+        'Kekeliruan dosis pencampuran bahan aktif pestisida yang dilakukan secara mandiri di luar panduan kemasan produk.',
+      ),
     ]);
   }
 
@@ -618,13 +714,16 @@ class _SyaratScreenState extends State<SyaratScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Pusat Resolusi Masalah Pertanian:',
-                style: AppText.subtitle(context)),
+            Text(
+              'Pusat Resolusi Masalah Pertanian:',
+              style: AppText.subtitle(context),
+            ),
             const SizedBox(height: 4),
             InkWell(
               onTap: () async {
                 await Clipboard.setData(
-                    const ClipboardData(text: 'bantuan@capsee.id'));
+                  const ClipboardData(text: 'bantuan@capsee.id'),
+                );
                 if (!mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('Email disalin ke papan klip')),
@@ -632,26 +731,35 @@ class _SyaratScreenState extends State<SyaratScreen> {
               },
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 4,
                   children: [
-                    Icon(Icons.mail_outline, size: 20, color: context.palette.accent),
-                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.mail_outline,
+                      size: 20,
+                      color: context.palette.accent,
+                    ),
                     Text(
                       'bantuan@capsee.id',
-                      style: AppText.headline(context, color: context.palette.accent)
-                          .copyWith(
-                        decoration: TextDecoration.underline,
-                        decorationColor: context.palette.accent,
-                      ),
+                      style:
+                          AppText.headline(
+                            context,
+                            color: context.palette.accent,
+                          ).copyWith(
+                            decoration: TextDecoration.underline,
+                            decorationColor: context.palette.accent,
+                          ),
                     ),
                   ],
                 ),
               ),
             ),
             const SizedBox(height: 4),
-            Text('Layanan respon aktif: Senin - Sabtu, 07:00 - 17:00 WIB',
-                style: _small),
+            Text(
+              'Layanan respon aktif: Senin - Sabtu, 07:00 - 17:00 WIB',
+              style: _small,
+            ),
           ],
         ),
       ),
@@ -674,12 +782,21 @@ class _SyaratScreenState extends State<SyaratScreen> {
               width: 20,
               height: 20,
               child: CircularProgressIndicator(
-                  strokeWidth: 2, color: context.palette.onPrimary),
+                strokeWidth: 2,
+                color: context.palette.onPrimary,
+              ),
             ),
             const SizedBox(width: 8),
-            Text('Menyimpan Persetujuan...',
-                style: AppText.subtitle(context,
-                    color: context.palette.onPrimary)),
+            Flexible(
+              child: Text(
+                'Menyimpan Persetujuan...',
+                textAlign: TextAlign.center,
+                style: AppText.subtitle(
+                  context,
+                  color: context.palette.onPrimary,
+                ),
+              ),
+            ),
           ],
         );
         break;
@@ -687,11 +804,22 @@ class _SyaratScreenState extends State<SyaratScreen> {
         btnContent = Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.check_circle, size: 20, color: context.palette.onPrimary),
+            Icon(
+              Icons.check_circle,
+              size: 20,
+              color: context.palette.onPrimary,
+            ),
             const SizedBox(width: 8),
-            Text('Persetujuan Tersimpan',
-                style: AppText.subtitle(context,
-                    color: context.palette.onPrimary)),
+            Flexible(
+              child: Text(
+                'Persetujuan Tersimpan',
+                textAlign: TextAlign.center,
+                style: AppText.subtitle(
+                  context,
+                  color: context.palette.onPrimary,
+                ),
+              ),
+            ),
           ],
         );
         break;
@@ -701,9 +829,16 @@ class _SyaratScreenState extends State<SyaratScreen> {
           children: [
             Icon(Icons.task_alt, size: 20, color: context.palette.onPrimary),
             const SizedBox(width: 8),
-            Text('Saya Mengerti & Setuju',
-                style: AppText.subtitle(context,
-                    color: context.palette.onPrimary)),
+            Flexible(
+              child: Text(
+                'Saya Mengerti & Setuju',
+                textAlign: TextAlign.center,
+                style: AppText.subtitle(
+                  context,
+                  color: context.palette.onPrimary,
+                ),
+              ),
+            ),
           ],
         );
         break;
@@ -730,16 +865,23 @@ class _SyaratScreenState extends State<SyaratScreen> {
                       width: 24,
                       height: 24,
                       decoration: BoxDecoration(
-                        color: _consent ? context.palette.primary : Colors.transparent,
+                        color: _consent
+                            ? context.palette.primary
+                            : Colors.transparent,
                         borderRadius: BorderRadius.circular(4),
                         border: Border.all(
-                          color: _consent ? context.palette.primary : context.palette.border,
+                          color: _consent
+                              ? context.palette.primary
+                              : context.palette.border,
                           width: 2,
                         ),
                       ),
                       child: _consent
-                          ? Icon(Icons.check,
-                              size: 18, color: context.palette.onPrimary)
+                          ? Icon(
+                              Icons.check,
+                              size: 18,
+                              color: context.palette.onPrimary,
+                            )
                           : null,
                     ),
                   ),
@@ -748,8 +890,10 @@ class _SyaratScreenState extends State<SyaratScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Konfirmasi Pemahaman',
-                            style: AppText.subtitle(context)),
+                        Text(
+                          'Konfirmasi Pemahaman',
+                          style: AppText.subtitle(context),
+                        ),
                         Text(
                           'Saya telah membaca, memahami, serta menerima seluruh ketentuan pemanfaatan platform Capsee demi keberhasilan panen cabai saya.',
                           style: _small,
@@ -787,9 +931,13 @@ class _SyaratScreenState extends State<SyaratScreen> {
             child: SizedBox(
               height: 48,
               child: Center(
-                child: Text('Kembali ke Pengaturan Akun',
-                    style: AppText.bodySm(context, color: context.palette.title)
-                        .copyWith(fontWeight: FontWeight.w700)),
+                child: Text(
+                  'Kembali ke Pengaturan Akun',
+                  style: AppText.bodySm(
+                    context,
+                    color: context.palette.title,
+                  ).copyWith(fontWeight: FontWeight.w700),
+                ),
               ),
             ),
           ),
@@ -812,7 +960,15 @@ class _RoundedImage extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(AppSpace.radiusTile),
-        boxShadow: shadow ? [BoxShadow(color: context.palette.shadow, blurRadius: 3, offset: const Offset(0, 1))] : null,
+        boxShadow: shadow
+            ? [
+                BoxShadow(
+                  color: context.palette.shadow,
+                  blurRadius: 3,
+                  offset: const Offset(0, 1),
+                ),
+              ]
+            : null,
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(AppSpace.radiusTile),
@@ -822,7 +978,11 @@ class _RoundedImage extends StatelessWidget {
           errorBuilder: (_, _, _) => Container(
             color: context.palette.surfaceAlt,
             alignment: Alignment.center,
-            child: Icon(Icons.image_outlined, size: 24, color: context.palette.icon),
+            child: Icon(
+              Icons.image_outlined,
+              size: 24,
+              color: context.palette.icon,
+            ),
           ),
         ),
       ),
