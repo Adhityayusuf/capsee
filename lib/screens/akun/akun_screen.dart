@@ -10,6 +10,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:showcaseview/showcaseview.dart';
 
+import '../../core/app_info.dart';
 import '../../core/app_text.dart';
 import '../../core/app_theme.dart';
 import '../../core/appearance_preferences.dart';
@@ -18,6 +19,7 @@ import '../../core/font_scale_scope.dart';
 import '../../core/theme_mode_scope.dart';
 import '../../services/services.dart';
 import '../../widgets/dashboard_header.dart';
+import '../../widgets/brand_logo.dart';
 import '../../widgets/feature_tour.dart';
 import '../../widgets/ui_kit.dart';
 import '../auth/login_screen.dart';
@@ -109,10 +111,7 @@ class _AkunScreenState extends State<AkunScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted || !widget.isActive || _isLoading) return;
       _tourScheduled = true;
-      await FeatureTour.start(
-        pageKey: 'akun',
-        keys: _tutorialKeys,
-      );
+      await FeatureTour.start(pageKey: 'akun', keys: _tutorialKeys);
     });
   }
 
@@ -209,41 +208,119 @@ class _AkunScreenState extends State<AkunScreen> {
             final currentMode = themeScope?.value ?? ThemeMode.light;
             final currentFont = fontScope?.value ?? AppFontSize.normal;
 
-            return Container(
-              decoration: BoxDecoration(
-                color: p.surface,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(20),
-                ),
-              ),
-              child: SafeArea(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Center(
-                        child: Container(
-                          width: 40,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: p.border,
-                            borderRadius: BorderRadius.circular(2),
-                          ),
+            return SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: p.border,
+                          borderRadius: BorderRadius.circular(2),
                         ),
                       ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Pengaturan Tampilan',
-                        style: AppText.headline(modalContext),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Sesuaikan tema dan kenyamanan membaca teks aplikasi.',
-                        style: AppText.bodySm(modalContext),
-                      ),
-                      const SizedBox(height: 20),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Pengaturan Tampilan',
+                      style: AppText.headline(context),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Sesuaikan tema dan kenyamanan membaca teks aplikasi.',
+                      style: AppText.bodySm(context),
+                    ),
+                    const SizedBox(height: 20),
+
+                    // Selector Tema
+                    Text(
+                      'TEMA APLIKASI',
+                      style: AppText.overline(context, color: p.icon),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _ThemeOptionChip(
+                            label: 'Terang',
+                            icon: Icons.light_mode_rounded,
+                            isSelected: currentMode == ThemeMode.light,
+                            onTap: () {
+                              themeScope?.value = ThemeMode.light;
+                              setModalState(() {});
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _ThemeOptionChip(
+                            label: 'Gelap',
+                            icon: Icons.dark_mode_rounded,
+                            isSelected: currentMode == ThemeMode.dark,
+                            onTap: () {
+                              themeScope?.value = ThemeMode.dark;
+                              setModalState(() {});
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _ThemeOptionChip(
+                            label: 'Sistem',
+                            icon: Icons.settings_brightness_rounded,
+                            isSelected: currentMode == ThemeMode.system,
+                            onTap: () {
+                              themeScope?.value = ThemeMode.system;
+                              setModalState(() {});
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+
+                    // Selector Ukuran Font
+                    Text(
+                      'UKURAN HURUF',
+                      style: AppText.overline(context, color: p.icon),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: AppFontSize.values.map((size) {
+                        final isSelected = currentFont == size;
+                        return ChoiceChip(
+                          label: Text(
+                            size.label,
+                            style: AppText.bodySm(context).copyWith(
+                              fontWeight: isSelected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: isSelected ? p.onPrimary : p.title,
+                            ),
+                          ),
+                          selected: isSelected,
+                          selectedColor: p.primary,
+                          backgroundColor: p.surfaceAlt,
+                          side: BorderSide(
+                            color: isSelected ? p.primary : p.border,
+                          ),
+                          onSelected: (selected) {
+                            if (selected && fontScope != null) {
+                              fontScope.value = size;
+                              setModalState(() {});
+                            }
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 20),
 
                       // Selector Tema
                       Text(
@@ -390,9 +467,9 @@ class _AkunScreenState extends State<AkunScreen> {
         title: 'Edit Profil',
         subtitle: 'Ubah identitas, foto profil, dan kontak lahan',
         onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const EditProfileScreen()),
-          );
+          Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const EditProfileScreen()));
         },
       ),
       _MenuItem(
@@ -429,9 +506,9 @@ class _AkunScreenState extends State<AkunScreen> {
         title: 'Panduan & FAQ Petani',
         subtitle: 'Solusi penyakit cabai, dosis pupuk, & tutorial',
         onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const BantuanFaqScreen()),
-          );
+          Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const BantuanFaqScreen()));
         },
       ),
       _MenuItem(
@@ -440,9 +517,9 @@ class _AkunScreenState extends State<AkunScreen> {
         title: 'Syarat dan Ketentuan',
         subtitle: 'Ketentuan layanan aplikasi',
         onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const SyaratScreen()),
-          );
+          Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const SyaratScreen()));
         },
       ),
       _MenuItem(
@@ -451,24 +528,20 @@ class _AkunScreenState extends State<AkunScreen> {
         title: 'Kebijakan Privasi',
         subtitle: 'Privasi data agrikultur Anda',
         onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const PrivasiScreen()),
-          );
+          Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const PrivasiScreen()));
         },
       ),
       _MenuItem(
         icon: Icons.info_outline,
         iconColor: p.icon,
         title: 'Tentang Aplikasi',
-        subtitle: 'Capsee v2.4.0 • AI-Powered Precision Agriculture',
-        onTap: () {
-          showAboutDialog(
-            context: context,
-            applicationName: 'Capsee',
-            applicationVersion: '2.4.0',
-            applicationLegalese: 'AI-Powered Precision Agriculture',
-          );
-        },
+        subtitle: 'Capsee • ${AppInfo.tagline}',
+        onTap: () => showDialog<void>(
+          context: context,
+          builder: (_) => const _AboutAppDialog(),
+        ),
       ),
     ];
   }
@@ -536,8 +609,9 @@ class _AkunScreenState extends State<AkunScreen> {
           Showcase(
             key: _logoutTourKey,
             title: 'Keluar akun',
-            description: 'Gunakan tombol ini jika ingin keluar dari akun Capsee.',
-            child: _buildLogout(),
+            description:
+                'Gunakan tombol ini jika ingin keluar dari akun Capsee.',
+            child: _buildLogout(context),
           ),
           const SizedBox(height: 24),
           _buildBuildInfo(),
@@ -618,9 +692,9 @@ class _AkunScreenState extends State<AkunScreen> {
                                     _lokasiSingkat(),
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
-                                    style: AppText.bodySm(context).copyWith(
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                                    style: AppText.bodySm(
+                                      context,
+                                    ).copyWith(fontWeight: FontWeight.w600),
                                   ),
                                 ),
                               ],
@@ -707,15 +781,18 @@ class _AkunScreenState extends State<AkunScreen> {
               Expanded(
                 child: Text(
                   'Lahan Aktif',
-                  style: AppText.bodySm(context).copyWith(fontWeight: FontWeight.w600),
+                  style: AppText.bodySm(
+                    context,
+                  ).copyWith(fontWeight: FontWeight.w600),
                 ),
               ),
               const SizedBox(width: 8),
               Text(
                 '2 Petak Terdaftar',
-                style: AppText.bodySm(context, color: p.title).copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
+                style: AppText.bodySm(
+                  context,
+                  color: p.title,
+                ).copyWith(fontWeight: FontWeight.w600),
               ),
             ],
           ),
@@ -782,7 +859,10 @@ class _AkunScreenState extends State<AkunScreen> {
                   style: AppText.overline(context, color: p.icon),
                 ),
               ),
-              Text(trailing, style: AppText.micro(context, color: trailingColor)),
+              Text(
+                trailing,
+                style: AppText.micro(context, color: trailingColor),
+              ),
             ],
           ),
         ),
@@ -797,7 +877,9 @@ class _AkunScreenState extends State<AkunScreen> {
                   if (i != items.length - 1)
                     Container(
                       height: 1,
-                      margin: const EdgeInsets.symmetric(horizontal: AppSpace.card),
+                      margin: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.card,
+                      ),
                       color: p.border,
                     ),
                 ],
@@ -869,7 +951,10 @@ class _AkunScreenState extends State<AkunScreen> {
                 (route) => false,
               );
             },
-            child: Text('Keluar', style: AppText.subtitle(context, color: p.error)),
+            child: Text(
+              'Keluar',
+              style: AppText.subtitle(context, color: p.error),
+            ),
           ),
         ],
       ),
@@ -885,14 +970,20 @@ class _AkunScreenState extends State<AkunScreen> {
           children: [
             Icon(Icons.psychology_outlined, size: 16, color: p.icon),
             const SizedBox(width: 6),
-            Text('CAPSEE PRECISION AGRI', style: AppText.overline(context, color: p.icon)),
+            Text(
+              'CAPSEE PRECISION AGRI',
+              style: AppText.overline(context, color: p.icon),
+            ),
           ],
         ),
         const SizedBox(height: 4),
         Text(
           'Versi 2.4.0 (Build 2024.11) • Sistem Terenkripsi',
           textAlign: TextAlign.center,
-          style: AppText.bodySm(context, color: p.subtitle.withValues(alpha: 0.8)),
+          style: AppText.bodySm(
+            context,
+            color: p.subtitle.withValues(alpha: 0.8),
+          ),
         ),
       ],
     );
@@ -930,7 +1021,9 @@ class _MenuTile extends StatelessWidget {
                     item.title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: AppText.subtitle(context).copyWith(fontWeight: FontWeight.w600),
+                    style: AppText.subtitle(
+                      context,
+                    ).copyWith(fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 2),
                   Text(
@@ -982,14 +1075,156 @@ class _ThemeOptionChip extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 label,
-                style: AppText.micro(context, color: isSelected ? p.onPrimary : p.title).copyWith(
-                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                style:
+                    AppText.micro(
+                      context,
+                      color: isSelected ? p.onPrimary : p.title,
+                    ).copyWith(
+                      fontWeight: isSelected
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                    ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AboutAppDialog extends StatelessWidget {
+  const _AboutAppDialog();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Dialog(
+      backgroundColor: p.surface,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 420,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+        ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Align(
+                alignment: Alignment.centerRight,
+                child: IconButton(
+                  tooltip: 'Tutup',
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close_rounded),
+                ),
+              ),
+              Container(
+                width: 76,
+                height: 76,
+                decoration: BoxDecoration(
+                  color: p.accentSoft,
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                alignment: Alignment.center,
+                child: const CapseeMark(size: 54),
+              ),
+              const SizedBox(height: 14),
+              Text(AppInfo.name, style: AppText.display(context)),
+              const SizedBox(height: 4),
+              Text(
+                'Pendamping digital untuk membantu pengelolaan budidaya cabai.',
+                textAlign: TextAlign.center,
+                style: AppText.bodySm(context),
+              ),
+              const SizedBox(height: 12),
+              const StatusBadge(
+                label: 'Versi ${AppInfo.version}',
+                kind: BadgeKind.success,
+              ),
+              const SizedBox(height: 20),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: p.surfaceAlt,
+                  borderRadius: BorderRadius.circular(AppSpace.radiusTile),
+                ),
+                child: Column(
+                  children: [
+                    _AboutFeatureRow(
+                      icon: Icons.document_scanner_outlined,
+                      title: 'Kenali kondisi tanaman',
+                      subtitle:
+                          'Pindai tanaman untuk mendapatkan informasi awal.',
+                    ),
+                    const SizedBox(height: 16),
+                    _AboutFeatureRow(
+                      icon: Icons.grass_outlined,
+                      title: 'Kelola data lahan',
+                      subtitle: 'Simpan informasi petak dan kegiatan budidaya.',
+                    ),
+                    const SizedBox(height: 16),
+                    _AboutFeatureRow(
+                      icon: Icons.event_note_outlined,
+                      title: 'Pantau aktivitas',
+                      subtitle: 'Lihat riwayat perawatan dan jadwal kegiatan.',
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                AppInfo.tagline,
+                style: AppText.caption(context, color: p.hint),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Tutup'),
                 ),
               ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _AboutFeatureRow extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+
+  const _AboutFeatureRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 20, color: p.accent),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: AppText.subtitle(context)),
+              const SizedBox(height: 2),
+              Text(subtitle, style: AppText.bodySm(context)),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

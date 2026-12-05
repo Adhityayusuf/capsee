@@ -19,15 +19,20 @@ import '../../core/app_text.dart';
 import '../../core/app_theme.dart';
 import '../../widgets/ui_kit.dart';
 
-TextStyle _ts(double size, double height, FontWeight w, Color color,
-        {double? letterSpacing}) =>
-    GoogleFonts.plusJakartaSans(
-      fontSize: size,
-      height: height / size,
-      fontWeight: w,
-      color: color,
-      letterSpacing: letterSpacing,
-    );
+TextStyle _ts(
+  BuildContext context,
+  double size,
+  double height,
+  FontWeight w,
+  Color color, {
+  double? letterSpacing,
+}) => GoogleFonts.plusJakartaSans(
+  fontSize: AppText.scaledSize(context, size),
+  height: height / size,
+  fontWeight: w,
+  color: color,
+  letterSpacing: letterSpacing,
+);
 
 class PrivasiScreen extends StatefulWidget {
   /// Dipanggil saat pengguna menyetujui (checkbox tercentang). Layar lalu ditutup.
@@ -100,33 +105,42 @@ class _PrivasiScreenState extends State<PrivasiScreen> {
       backgroundColor: context.palette.background,
       appBar: _buildAppBar(context),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppSpace.page),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _buildMetaChips(),
-            const SizedBox(height: 16),
-            Text('Kebijakan Privasi Capsee',
-                style: AppText.display(context)),
-            const SizedBox(height: 12),
-            _buildIntro(),
-            const SizedBox(height: 20),
-            _buildNavPills(),
-            const SizedBox(height: 24),
-            _sec1(),
-            const SizedBox(height: 16),
-            _sec2(),
-            const SizedBox(height: 16),
-            _sec3(),
-            const SizedBox(height: 16),
-            _sec4(),
-            const SizedBox(height: 16),
-            _sec5(),
-            const SizedBox(height: 16),
-            _sec6(),
-            const SizedBox(height: 32),
-            _buildActions(context),
-          ],
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 576),
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpace.page),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _buildMetaChips(),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Kebijakan Privasi Capsee',
+                    style: AppText.display(context),
+                  ),
+                  const SizedBox(height: 12),
+                  _buildIntro(),
+                  const SizedBox(height: 20),
+                  _buildNavPills(),
+                  const SizedBox(height: 24),
+                  _sec1(),
+                  const SizedBox(height: 24),
+                  _sec2(),
+                  const SizedBox(height: 24),
+                  _sec3(),
+                  const SizedBox(height: 24),
+                  _sec4(),
+                  const SizedBox(height: 24),
+                  _sec5(),
+                  const SizedBox(height: 24),
+                  _sec6(),
+                  const SizedBox(height: 32),
+                  _buildActions(context),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -141,7 +155,10 @@ class _PrivasiScreenState extends State<PrivasiScreen> {
           color: context.palette.surface.withValues(alpha: 0.95),
           boxShadow: [
             BoxShadow(
-                color: context.palette.shadow, blurRadius: 8, offset: const Offset(0, 1)),
+              color: context.palette.shadow,
+              blurRadius: 8,
+              offset: const Offset(0, 1),
+            ),
           ],
         ),
         child: SafeArea(
@@ -155,11 +172,15 @@ class _PrivasiScreenState extends State<PrivasiScreen> {
                   IconButton(
                     tooltip: 'Kembali',
                     onPressed: () => Navigator.maybePop(context),
-                    icon: Icon(Icons.arrow_back,
-                        size: 24, color: context.palette.title),
+                    icon: Icon(
+                      Icons.arrow_back,
+                      size: 24,
+                      color: context.palette.title,
+                    ),
                     style: IconButton.styleFrom(
-                        minimumSize: const Size(44, 44),
-                        shape: const CircleBorder()),
+                      minimumSize: const Size(44, 44),
+                      shape: const CircleBorder(),
+                    ),
                   ),
                   Expanded(
                     child: Padding(
@@ -189,7 +210,9 @@ class _PrivasiScreenState extends State<PrivasiScreen> {
       children: [
         StatusBadge(label: 'Versi Dokumen: 2.1.0', kind: BadgeKind.success),
         StatusBadge(
-            label: 'Terakhir diperbarui: 18 Mei 2024', kind: BadgeKind.info),
+          label: 'Terakhir diperbarui: 18 Mei 2024',
+          kind: BadgeKind.info,
+        ),
       ],
     );
   }
@@ -201,7 +224,13 @@ class _PrivasiScreenState extends State<PrivasiScreen> {
       decoration: BoxDecoration(
         color: context.palette.surfaceAlt,
         borderRadius: BorderRadius.circular(AppSpace.radiusCard),
-        boxShadow: [BoxShadow(color: context.palette.shadow, blurRadius: 3, offset: const Offset(0, 1))],
+        boxShadow: [
+          BoxShadow(
+            color: context.palette.shadow,
+            blurRadius: 3,
+            offset: const Offset(0, 1),
+          ),
+        ],
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -213,16 +242,21 @@ class _PrivasiScreenState extends State<PrivasiScreen> {
               color: context.palette.primary,
               borderRadius: BorderRadius.circular(AppSpace.radiusTile),
             ),
-            child: Icon(Icons.verified_user,
-                size: 24, color: context.palette.onPrimary),
+            child: Icon(
+              Icons.verified_user,
+              size: 24,
+              color: context.palette.onPrimary,
+            ),
           ),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Komitmen Kedaulatan & Keamanan Data Petani',
-                    style: AppText.subtitle(context)),
+                Text(
+                  'Komitmen Kedaulatan & Keamanan Data Petani',
+                  style: AppText.subtitle(context),
+                ),
                 const SizedBox(height: 4),
                 Text(
                   'Di Capsee, kami menghargai privasi dan kepercayaan Anda sebagai penggerak pertanian cabai. Dokumen ini menjelaskan bagaimana kami mengumpulkan, mengelola, serta melindungi data kebun dan privasi akun Anda secara transparan.',
@@ -254,9 +288,13 @@ class _PrivasiScreenState extends State<PrivasiScreen> {
             child: Container(
               alignment: Alignment.center,
               padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: Text(_navLabels[i],
-                  style: AppText.bodySm(context, color: context.palette.title)
-                      .copyWith(fontWeight: FontWeight.w600)),
+              child: Text(
+                _navLabels[i],
+                style: AppText.bodySm(
+                  context,
+                  color: context.palette.title,
+                ).copyWith(fontWeight: FontWeight.w600),
+              ),
             ),
           ),
         ),
@@ -287,9 +325,13 @@ class _PrivasiScreenState extends State<PrivasiScreen> {
               color: badgeBg ?? context.palette.surfaceAlt,
               borderRadius: BorderRadius.circular(AppSpace.radiusTile),
             ),
-            child: Text('${index + 1}',
-                style: AppText.caption(context, color: context.palette.accent)
-                    .copyWith(fontWeight: FontWeight.w800)),
+            child: Text(
+              '${index + 1}',
+              style: AppText.caption(
+                context,
+                color: context.palette.accent,
+              ).copyWith(fontWeight: FontWeight.w800),
+            ),
           ),
         ),
         SizedBox(height: gap),
@@ -305,21 +347,20 @@ class _PrivasiScreenState extends State<PrivasiScreen> {
           borderRadius: BorderRadius.circular(AppSpace.radiusCard),
           boxShadow: [
             BoxShadow(
-                color: context.palette.shadow,
-                blurRadius: 3,
-                offset: const Offset(0, 1))
+              color: context.palette.shadow,
+              blurRadius: 3,
+              offset: const Offset(0, 1),
+            ),
           ],
         ),
         child: content,
       );
     }
-    return CapseeCard(
-      key: _keys[index],
-      child: content,
-    );
+    return CapseeCard(key: _keys[index], child: content);
   }
 
-  TextStyle get _small => _ts(12, 19, FontWeight.w400, context.palette.subtitle);
+  TextStyle get _small =>
+      _ts(context, 12, 19, FontWeight.w400, context.palette.subtitle);
 
   // ───────── 1. Data dikumpulkan ─────────
   Widget _sec1() {
@@ -362,7 +403,9 @@ class _PrivasiScreenState extends State<PrivasiScreen> {
           height: 24,
           margin: const EdgeInsets.only(top: 2),
           decoration: BoxDecoration(
-              color: context.palette.accentSoft, shape: BoxShape.circle),
+            color: context.palette.accentSoft,
+            shape: BoxShape.circle,
+          ),
           child: Icon(icon, size: 16, color: context.palette.onAccentSoft),
         ),
         const SizedBox(width: 12),
@@ -390,17 +433,25 @@ class _PrivasiScreenState extends State<PrivasiScreen> {
           style: _small,
         ),
         const SizedBox(height: 14),
-        _useItem('Diagnosis Tanaman Akurat: ',
-            'Memproses citra visual menggunakan model machine learning guna mendeteksi penyakit cabai sedini mungkin.'),
+        _useItem(
+          'Diagnosis Tanaman Akurat: ',
+          'Memproses citra visual menggunakan model machine learning guna mendeteksi penyakit cabai sedini mungkin.',
+        ),
         const SizedBox(height: 10),
-        _useItem('Rekomendasi Agronomi Presisi: ',
-            'Mengoptimalkan rekomendasi jadwal penyiraman, pemupukan NPK/organik, dan dosis fungisida/bakterisida sesuai fase pertumbuhan.'),
+        _useItem(
+          'Rekomendasi Agronomi Presisi: ',
+          'Mengoptimalkan rekomendasi jadwal penyiraman, pemupukan NPK/organik, dan dosis fungisida/bakterisida sesuai fase pertumbuhan.',
+        ),
         const SizedBox(height: 10),
-        _useItem('Penyempurnaan Model AI (Anonim): ',
-            'Data citra tanaman dapat diagregasikan secara terenkripsi dan anonim untuk meningkatkan akurasi pendeteksian patogen cabai nusantara tanpa menghubungkannya dengan identitas pribadi Anda.'),
+        _useItem(
+          'Penyempurnaan Model AI (Anonim): ',
+          'Data citra tanaman dapat diagregasikan secara terenkripsi dan anonim untuk meningkatkan akurasi pendeteksian patogen cabai nusantara tanpa menghubungkannya dengan identitas pribadi Anda.',
+        ),
         const SizedBox(height: 10),
-        _useItem('Komunikasi Notifikasi: ',
-            'Mengirimkan pengingat perawatan berkala dan peringatan dini anomali cuaca ekstrim ke perangkat Anda.'),
+        _useItem(
+          'Komunikasi Notifikasi: ',
+          'Mengirimkan pengingat perawatan berkala dan peringatan dini anomali cuaca ekstrim ke perangkat Anda.',
+        ),
       ],
     );
   }
@@ -411,7 +462,11 @@ class _PrivasiScreenState extends State<PrivasiScreen> {
       children: [
         Padding(
           padding: const EdgeInsets.only(top: 2),
-          child: Icon(Icons.check_circle_outline, size: 18, color: context.palette.accent),
+          child: Icon(
+            Icons.check_circle_outline,
+            size: 18,
+            color: context.palette.accent,
+          ),
         ),
         const SizedBox(width: 10),
         Expanded(
@@ -419,10 +474,12 @@ class _PrivasiScreenState extends State<PrivasiScreen> {
             TextSpan(
               children: [
                 TextSpan(
-                    text: label,
-                    style: AppText.bodySm(context,
-                            color: context.palette.title)
-                        .copyWith(fontWeight: FontWeight.w700)),
+                  text: label,
+                  style: AppText.bodySm(
+                    context,
+                    color: context.palette.title,
+                  ).copyWith(fontWeight: FontWeight.w700),
+                ),
                 TextSpan(text: body, style: AppText.bodySm(context)),
               ],
             ),
@@ -523,14 +580,23 @@ class _PrivasiScreenState extends State<PrivasiScreen> {
           style: _small,
         ),
         const SizedBox(height: 12),
-        _rightItem(Icons.download_outlined, context.palette.accent,
-            'Hak mengunduh salinan riwayat plot lahan (ekspor PDF/CSV).'),
+        _rightItem(
+          Icons.download_outlined,
+          context.palette.accent,
+          'Hak mengunduh salinan riwayat plot lahan (ekspor PDF/CSV).',
+        ),
         const SizedBox(height: 8),
-        _rightItem(Icons.edit_note, context.palette.accent,
-            'Hak memperbarui atau mengoreksi data profil sewaktu-waktu.'),
+        _rightItem(
+          Icons.edit_note,
+          context.palette.accent,
+          'Hak memperbarui atau mengoreksi data profil sewaktu-waktu.',
+        ),
         const SizedBox(height: 8),
-        _rightItem(Icons.delete_forever_outlined, context.palette.error,
-            'Hak menghapus akun dan data kebun secara permanen.'),
+        _rightItem(
+          Icons.delete_forever_outlined,
+          context.palette.error,
+          'Hak menghapus akun dan data kebun secara permanen.',
+        ),
       ],
     );
   }
@@ -547,9 +613,13 @@ class _PrivasiScreenState extends State<PrivasiScreen> {
           Icon(icon, size: 20, color: color),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(text,
-                style: AppText.bodySm(context, color: context.palette.title)
-                    .copyWith(fontWeight: FontWeight.w600)),
+            child: Text(
+              text,
+              style: AppText.bodySm(
+                context,
+                color: context.palette.title,
+              ).copyWith(fontWeight: FontWeight.w600),
+            ),
           ),
         ],
       ),
@@ -584,25 +654,34 @@ class _PrivasiScreenState extends State<PrivasiScreen> {
                 spacing: 10,
                 runSpacing: 2,
                 children: [
-                  Icon(Icons.mail_outline, size: 20, color: context.palette.accent),
+                  Icon(
+                    Icons.mail_outline,
+                    size: 20,
+                    color: context.palette.accent,
+                  ),
                   Text('Email:', style: AppText.subtitle(context)),
                   InkWell(
                     onTap: () async {
                       await Clipboard.setData(
-                          const ClipboardData(text: 'privasi@capsee.id'));
+                        const ClipboardData(text: 'privasi@capsee.id'),
+                      );
                       if (!mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
-                            content: Text('Email disalin ke papan klip')),
+                          content: Text('Email disalin ke papan klip'),
+                        ),
                       );
                     },
                     child: Text(
                       'privasi@capsee.id',
-                      style: AppText.bodySm(context, color: context.palette.accent)
-                          .copyWith(
-                        decoration: TextDecoration.underline,
-                        decorationColor: context.palette.accent,
-                      ),
+                      style:
+                          AppText.bodySm(
+                            context,
+                            color: context.palette.accent,
+                          ).copyWith(
+                            decoration: TextDecoration.underline,
+                            decorationColor: context.palette.accent,
+                          ),
                     ),
                   ),
                 ],
@@ -615,8 +694,10 @@ class _PrivasiScreenState extends State<PrivasiScreen> {
                 children: [
                   Icon(Icons.schedule, size: 20, color: context.palette.accent),
                   Text('Layanan respons:', style: AppText.subtitle(context)),
-                  Text('Senin – Sabtu, 08:00 – 17:00 WIB',
-                      style: AppText.bodySm(context)),
+                  Text(
+                    'Senin – Sabtu, 08:00 – 17:00 WIB',
+                    style: AppText.bodySm(context),
+                  ),
                 ],
               ),
             ],
@@ -635,7 +716,9 @@ class _PrivasiScreenState extends State<PrivasiScreen> {
           key: _consentKey,
           duration: const Duration(milliseconds: 200),
           decoration: BoxDecoration(
-            color: _flash ? context.palette.error.withValues(alpha: 0.12) : context.palette.surfaceAlt,
+            color: _flash
+                ? context.palette.error.withValues(alpha: 0.12)
+                : context.palette.surfaceAlt,
             borderRadius: BorderRadius.circular(AppSpace.radiusCard),
           ),
           child: Material(
@@ -662,7 +745,8 @@ class _PrivasiScreenState extends State<PrivasiScreen> {
                               MaterialTapTargetSize.shrinkWrap,
                           visualDensity: VisualDensity.compact,
                           shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(4)),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
                         ),
                       ),
                     ),
@@ -670,8 +754,10 @@ class _PrivasiScreenState extends State<PrivasiScreen> {
                     Expanded(
                       child: Text(
                         'Saya telah memahami Kebijakan Privasi dan menyetujui pengelolaan data sesuai ketentuan di atas.',
-                        style: AppText.bodySm(context,
-                            color: context.palette.title),
+                        style: AppText.bodySm(
+                          context,
+                          color: context.palette.title,
+                        ),
                       ),
                     ),
                   ],
@@ -696,11 +782,19 @@ class _PrivasiScreenState extends State<PrivasiScreen> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(Icons.done_all, size: 20, color: context.palette.onPrimary),
+                    Icon(
+                      Icons.done_all,
+                      size: 20,
+                      color: context.palette.onPrimary,
+                    ),
                     const SizedBox(width: 8),
-                    Text('Saya Mengerti',
-                        style: AppText.headline(context,
-                            color: context.palette.onPrimary)),
+                    Text(
+                      'Saya Mengerti',
+                      style: AppText.headline(
+                        context,
+                        color: context.palette.onPrimary,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -717,8 +811,10 @@ class _PrivasiScreenState extends State<PrivasiScreen> {
             child: SizedBox(
               height: 48,
               child: Center(
-                child: Text('Kembali ke Pengaturan Akun',
-                    style: AppText.subtitle(context)),
+                child: Text(
+                  'Kembali ke Pengaturan Akun',
+                  style: AppText.subtitle(context),
+                ),
               ),
             ),
           ),
