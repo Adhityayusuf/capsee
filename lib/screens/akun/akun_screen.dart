@@ -366,19 +366,6 @@ class _AkunScreenState extends State<AkunScreen> {
           );
         },
       ),
-      _MenuItem(
-        icon: Icons.tune,
-        iconColor: p.accent,
-        title: 'Notifikasi & Sensor Lapangan',
-        subtitle: 'Preferensi peringatan cuaca dan irigasi',
-        onTap: () {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Pengaturan notifikasi mengikuti prakiraan cuaca per lahan.'),
-            ),
-          );
-        },
-      ),
     ];
   }
 
