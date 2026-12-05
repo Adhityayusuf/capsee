@@ -235,24 +235,18 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (today.isNotEmpty)
-                    Showcase(
-                      key: _listTourKey,
-                      title: 'Daftar notifikasi',
-                      description:
-                          'Baca pengingat cuaca, jadwal, dan kondisi tanaman dari daftar ini.',
-                      child: _buildSection('Hari Ini', '26 Okt 2024', today),
+                    _buildSection(
+                      'Hari Ini',
+                      '26 Okt 2024',
+                      today,
+                      withTour: true,
                     )
                   else if (earlier.isNotEmpty)
-                    Showcase(
-                      key: _listTourKey,
-                      title: 'Daftar notifikasi',
-                      description:
-                          'Baca pengingat cuaca, jadwal, dan kondisi tanaman dari daftar ini.',
-                      child: _buildSection(
-                        'Kemarin & Sebelumnya',
-                        'Riwayat Log',
-                        earlier,
-                      ),
+                    _buildSection(
+                      'Kemarin & Sebelumnya',
+                      'Riwayat Log',
+                      earlier,
+                      withTour: true,
                     ),
                   if (today.isNotEmpty && earlier.isNotEmpty)
                     const SizedBox(height: 24),
@@ -468,16 +462,33 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
   }
 
   // ───────── Section ─────────
-  Widget _buildSection(String title, String trailing, List<NotifItem> items) {
+  Widget _buildSection(
+    String title,
+    String trailing,
+    List<NotifItem> items, {
+    bool withTour = false,
+  }) {
     final isToday = title.toLowerCase().contains('hari');
+    final header = SectionHeader(
+      icon: isToday ? Icons.today_outlined : Icons.history_outlined,
+      title: title,
+      subtitle: trailing,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionHeader(
-          icon: isToday ? Icons.today_outlined : Icons.history_outlined,
-          title: title,
-          subtitle: trailing,
-        ),
+        // Sorotan hanya pada judul seksi, bukan seluruh daftar kartu, supaya
+        // posisi tooltip/Next tetap di dalam layar meski notifikasi banyak.
+        if (withTour)
+          Showcase(
+            key: _listTourKey,
+            title: 'Daftar notifikasi',
+            description:
+                'Baca pengingat cuaca, jadwal, dan kondisi tanaman dari daftar ini.',
+            child: header,
+          )
+        else
+          header,
         const SizedBox(height: 8),
         for (int i = 0; i < items.length; i++) ...[
           _buildCard(items[i]),

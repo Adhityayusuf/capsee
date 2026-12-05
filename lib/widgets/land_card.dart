@@ -24,7 +24,62 @@ LandData landDataFromMap(Map<String, dynamic> land) {
     fertilizeIntervalWeeks: land['interval_pupuk_minggu'] ?? 1,
     wateringIntervalWeeks:
         (land['interval_siram_minggu'] as num?)?.toInt() ?? 1,
+    photoUrl: land['foto_url']?.toString(),
   );
+}
+
+/// Thumbnail foto lahan dengan fallback ikon placeholder.
+class LandPhotoThumbnail extends StatelessWidget {
+  final String? photoUrl;
+  final double size;
+  final Color backgroundColor;
+  final Color borderColor;
+  final Color iconColor;
+  final IconData placeholderIcon;
+  final double iconSize;
+  final bool isCircle;
+
+  const LandPhotoThumbnail({
+    super.key,
+    required this.photoUrl,
+    this.size = 56,
+    required this.backgroundColor,
+    required this.borderColor,
+    required this.iconColor,
+    this.placeholderIcon = Icons.eco_rounded,
+    this.iconSize = 28,
+    this.isCircle = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cleanUrl = (photoUrl ?? '').trim();
+    final placeholder = Icon(placeholderIcon, color: iconColor, size: iconSize);
+    final imageChild = cleanUrl.isNotEmpty
+        ? Image.network(
+            cleanUrl,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => placeholder,
+          )
+        : placeholder;
+
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        shape: isCircle ? BoxShape.circle : BoxShape.rectangle,
+        borderRadius: isCircle ? null : BorderRadius.circular(16),
+        border: Border.all(color: borderColor, width: 1.5),
+      ),
+      child: isCircle
+          ? ClipOval(child: imageChild)
+          : ClipRRect(
+              borderRadius: BorderRadius.circular(14.5),
+              child: imageChild,
+            ),
+    );
+  }
 }
 
 /// Kartu ringkasan satu petak lahan. Dipakai di Beranda dan tab Lahan.
@@ -85,20 +140,15 @@ class LandCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  color: warning
-                      ? p.error.withValues(alpha: 0.12)
-                      : p.accentSoft,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: color.withValues(alpha: 0.3),
-                    width: 1.5,
-                  ),
-                ),
-                child: Icon(Icons.eco_rounded, color: color, size: 30),
+              LandPhotoThumbnail(
+                photoUrl: land['foto_url']?.toString(),
+                size: 64,
+                backgroundColor: warning
+                    ? p.error.withValues(alpha: 0.12)
+                    : p.accentSoft,
+                borderColor: color.withValues(alpha: 0.3),
+                iconColor: color,
+                iconSize: 30,
               ),
               const SizedBox(width: 12),
               Expanded(

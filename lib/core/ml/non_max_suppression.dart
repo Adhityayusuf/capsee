@@ -10,17 +10,17 @@ class NonMaxSuppression {
   /// Jalankan NMS pada list [detections].
   ///
   /// [iouThreshold]: IoU di atas ini dianggap duplikat (default 0.45).
-  List<FruitDetection> run(
-    List<FruitDetection> detections, {
+  List<YoloDetection> run(
+    List<YoloDetection> detections, {
     double iouThreshold = 0.45,
   }) {
     if (detections.isEmpty) return const [];
 
     // Urutkan berdasarkan confidence (tertinggi dulu)
-    final sorted = List<FruitDetection>.from(detections)
+    final sorted = List<YoloDetection>.from(detections)
       ..sort((a, b) => b.confidence.compareTo(a.confidence));
 
-    final kept = <FruitDetection>[];
+    final kept = <YoloDetection>[];
 
     for (final candidate in sorted) {
       bool shouldKeep = true;
@@ -40,7 +40,7 @@ class NonMaxSuppression {
   }
 
   /// Hitung IoU (Intersection over Union) dua bounding box.
-  double _iou(Rect a, Rect b) {
+  double _iou(BoxRect a, BoxRect b) {
     final interLeft = a.left > b.left ? a.left : b.left;
     final interTop = a.top > b.top ? a.top : b.top;
     final interRight = a.right < b.right ? a.right : b.right;
