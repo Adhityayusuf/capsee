@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:showcaseview/showcaseview.dart';
 
 import '../../core/app_text.dart';
@@ -58,20 +59,27 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
   // State Umur Tanaman
   late int _selectedAgeMonth;
 
+  // Foto lahan (kamera/galeri). Foto lama tetap tampil sampai diganti/dihapus.
+  final ImagePicker _photoPicker = ImagePicker();
+  XFile? _selectedPhoto;
+  Uint8List? _selectedPhotoBytes;
+  bool _removePhoto = false;
+
   @override
   void initState() {
     super.initState();
     FeatureTour.register();
     final initial = widget.initial;
-    _namaLahanController = TextEditingController(
-      text: initial?.name ?? '',
+    _namaLahanController = TextEditingController(text: initial?.name ?? '');
+    _provManualController = TextEditingController(
+      text: _legacyName(initial?.province),
     );
-    _provManualController =
-        TextEditingController(text: _legacyName(initial?.province));
-    _kotaManualController =
-        TextEditingController(text: _legacyName(initial?.city));
-    _kecManualController =
-        TextEditingController(text: _legacyName(initial?.district));
+    _kotaManualController = TextEditingController(
+      text: _legacyName(initial?.city),
+    );
+    _kecManualController = TextEditingController(
+      text: _legacyName(initial?.district),
+    );
     _tglSiram = initial?.lastWatered;
     _tglPupuk = initial?.lastFertilized;
     _intervalPupukController = TextEditingController(
@@ -128,7 +136,8 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
       if (norm(w.name) == norm(t)) return w;
     }
     for (final w in list) {
-      if (w.name.toLowerCase().contains(t) || t.contains(w.name.toLowerCase())) {
+      if (w.name.toLowerCase().contains(t) ||
+          t.contains(w.name.toLowerCase())) {
         return w;
       }
     }
@@ -146,7 +155,13 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
       // Cocokkan nilai awal (mode edit) ke daftar lengkap.
       final awal = _legacyName(widget.initial?.province);
       final cocok = _cariNama(list, awal);
-      if (cocok != null) await _pilihProvinsi(cocok, awalKota: _legacyName(widget.initial?.city), awalKec: _legacyName(widget.initial?.district));
+      if (cocok != null) {
+        await _pilihProvinsi(
+          cocok,
+          awalKota: _legacyName(widget.initial?.city),
+          awalKec: _legacyName(widget.initial?.district),
+        );
+      }
     } catch (e) {
       // API gagal (offline) → jatuh ke input manual agar user tidak buntu.
       if (!mounted) return;
@@ -157,7 +172,11 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
     }
   }
 
-  Future<void> _pilihProvinsi(Wilayah prov, {String? awalKota, String? awalKec}) async {
+  Future<void> _pilihProvinsi(
+    Wilayah prov, {
+    String? awalKota,
+    String? awalKec,
+  }) async {
     setState(() {
       _provId = prov.id;
       _selectedProvince = prov.name;
@@ -224,8 +243,18 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
 
   String _tglIndo(DateTime d) {
     const bulan = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
     ];
     return '${d.day} ${bulan[d.month - 1]} ${d.year}';
   }
@@ -250,6 +279,126 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
   }
 
   bool _isLoading = false;
+
+  Widget _buildPhotoSection() {
+    final p = context.palette;
+    final existingUrl = (_removePhoto ? '' : (widget.initial?.photoUrl ?? ''));
+
+    final placeholder = Container(
+      color: p.surfaceAlt,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.add_a_photo_outlined,
+            color: p.icon,
+            size: 42,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Belum ada foto lahan',
+            style: AppText.bodySm(context),
+          ),
+        ],
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildFieldLabel(
+          icon: Icons.photo_camera_outlined,
+          label: 'Foto Lahan',
+        ),
+        const SizedBox(height: 8),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(AppSpace.radiusCard),
+          child: AspectRatio(
+            aspectRatio: 16 / 9,
+            child: _selectedPhotoBytes != null
+                ? Image.memory(_selectedPhotoBytes!, fit: BoxFit.cover)
+                : existingUrl.isNotEmpty
+                ? Image.network(
+                    existingUrl,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => placeholder,
+                  )
+                : placeholder,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _isLoading
+                    ? null
+                    : () => _pickPhoto(ImageSource.camera),
+                icon: const Icon(Icons.photo_camera_outlined, size: 18),
+                label: const Text('Kamera'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _isLoading
+                    ? null
+                    : () => _pickPhoto(ImageSource.gallery),
+                icon: const Icon(Icons.photo_library_outlined, size: 18),
+                label: const Text('Galeri'),
+              ),
+            ),
+          ],
+        ),
+        if (_selectedPhoto != null || existingUrl.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: _isLoading
+                  ? null
+                  : () => setState(() {
+                      _selectedPhoto = null;
+                      _selectedPhotoBytes = null;
+                      _removePhoto = existingUrl.isNotEmpty;
+                    }),
+              icon: Icon(Icons.delete_outline, color: p.error, size: 18),
+              label: Text('Hapus foto', style: TextStyle(color: p.error)),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _pickPhoto(ImageSource source) async {
+    try {
+      final photo = await _photoPicker.pickImage(
+        source: source,
+        maxWidth: 1600,
+        imageQuality: 85,
+      );
+      if (photo == null) return;
+      final bytes = await photo.readAsBytes();
+      if (!mounted) return;
+      setState(() {
+        _selectedPhoto = photo;
+        _selectedPhotoBytes = bytes;
+        _removePhoto = false;
+      });
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      showErrorPopup(
+        context,
+        e.code.contains('camera')
+            ? 'Akses kamera ditolak. Izinkan Capsee memakai kamera.'
+            : 'Akses galeri ditolak. Izinkan Capsee mengakses foto.',
+      );
+    } catch (_) {
+      if (!mounted) return;
+      showErrorPopup(context, 'Foto tidak dapat dibuka. Pilih gambar lain.');
+    }
+  }
 
   Future<void> _simpanData() async {
     if (_namaLahanController.text.trim().isEmpty) {
@@ -287,13 +436,15 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
     try {
       final nama = _namaLahanController.text.trim();
 
+      String? idLahan;
       if (_isEdit) {
         final id = widget.idLahan ?? widget.initial?.id;
         if (id == null || id.isEmpty) {
           throw ApiException('ID lahan tidak ditemukan.', 0);
         }
+        idLahan = id;
         await editLahan(
-          id,
+          idLahan,
           nama: nama,
           provinsi: provinsi,
           kota: kota,
@@ -303,7 +454,7 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
           intervalSiramMinggu: intervalSiram,
         );
       } else {
-        await tambahLahan(
+        final created = await tambahLahan(
           nama: nama,
           provinsi: provinsi,
           kota: kota,
@@ -314,6 +465,19 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
           tanggalTerakhirSiram: _tglSiram == null ? null : _iso(_tglSiram!),
           tanggalTerakhirPupuk: _tglPupuk == null ? null : _iso(_tglPupuk!),
         );
+        idLahan = created['id']?.toString();
+      }
+
+      if (idLahan != null && idLahan.isNotEmpty) {
+        if (_selectedPhotoBytes != null) {
+          await uploadFotoLahan(
+            idLahan,
+            _selectedPhotoBytes!,
+            fileName: _selectedPhoto?.name ?? 'foto_lahan.jpg',
+          );
+        } else if (_isEdit && _removePhoto) {
+          await hapusFotoLahan(idLahan);
+        }
       }
 
       if (!mounted) return;
@@ -395,62 +559,58 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
                 child: Column(
                   children: [
                     Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: p.accentSoft,
-                          borderRadius: BorderRadius.circular(
-                            AppSpace.radiusTile,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: p.accentSoft,
+                            borderRadius: BorderRadius.circular(
+                              AppSpace.radiusTile,
+                            ),
+                          ),
+                          child: Icon(Icons.eco, color: p.accent, size: 26),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Kalibrasi Presisi ML',
+                                style: AppText.title(context),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Lengkapi parameter kebun untuk kalibrasi algoritma pemantauan tanaman cabai Anda secara akurat.',
+                                style: AppText.bodySm(context),
+                              ),
+                            ],
                           ),
                         ),
-                        child: Icon(
-                          Icons.eco,
-                          color: p.accent,
-                          size: 26,
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    const Divider(height: 1, thickness: 0.8),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Icon(Icons.auto_awesome, color: p.accent, size: 18),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'Akurasi deteksi patogen meningkat hingga 94.8%',
+                            style: AppText.bodySm(
+                              context,
+                              color: p.accent,
+                            ).copyWith(fontWeight: FontWeight.w600),
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Kalibrasi Presisi ML',
-                              style: AppText.title(context),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Lengkapi parameter kebun untuk kalibrasi algoritma pemantauan tanaman cabai Anda secara akurat.',
-                              style: AppText.bodySm(context),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  const Divider(height: 1, thickness: 0.8),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Icon(Icons.auto_awesome, color: p.accent, size: 18),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          'Akurasi deteksi patogen meningkat hingga 94.8%',
-                          style: AppText.bodySm(
-                            context,
-                            color: p.accent,
-                          ).copyWith(fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ),
             ),
             const SizedBox(height: 20),
 
@@ -592,9 +752,11 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
                         _kecManualController.text = _selectedDistrict;
                       }
                     }),
-                    child: Text(_manualWilayah
-                        ? 'Muat daftar lengkap'
-                        : 'Isi manual (offline)'),
+                    child: Text(
+                      _manualWilayah
+                          ? 'Muat daftar lengkap'
+                          : 'Isi manual (offline)',
+                    ),
                   ),
                 ),
               ],
@@ -670,14 +832,15 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
                             alignment: Alignment.center,
                             child: Text(
                               '$month Bln',
-                              style: AppText.body(
-                                context,
-                                color: isSelected ? p.onPrimary : p.title,
-                              ).copyWith(
-                                fontWeight: isSelected
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                              ),
+                              style:
+                                  AppText.body(
+                                    context,
+                                    color: isSelected ? p.onPrimary : p.title,
+                                  ).copyWith(
+                                    fontWeight: isSelected
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                  ),
                             ),
                           ),
                         ),
@@ -739,6 +902,16 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
                 ),
               ],
             ),
+            const SizedBox(height: 20),
+
+            // Foto utama lahan
+            _buildCardWrapper(
+              title: 'Foto Lahan',
+              sectionTag: 'Foto utama',
+              tagColor: p.accentSoft,
+              tagTextColor: p.onAccentSoft,
+              children: [_buildPhotoSection()],
+            ),
             const SizedBox(height: 24),
 
             // Tombol Aksi
@@ -751,29 +924,32 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
                 width: double.infinity,
                 height: 52,
                 child: ElevatedButton.icon(
-                onPressed: _isLoading ? null : _simpanData,
-                icon: _isLoading
-                    ? SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(color: p.onPrimary, strokeWidth: 2)
-                      )
-                    : Icon(Icons.task_alt, color: p.onPrimary),
-                label: Text(
-                  _isLoading
-                      ? 'Menyimpan...'
-                      : (_isEdit ? 'Simpan Perubahan' : 'Simpan Data Lahan'),
-                  style: AppText.title(context, color: p.onPrimary),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: p.primary,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppSpace.radiusTile),
+                  onPressed: _isLoading ? null : _simpanData,
+                  icon: _isLoading
+                      ? SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            color: p.onPrimary,
+                            strokeWidth: 2,
+                          ),
+                        )
+                      : Icon(Icons.task_alt, color: p.onPrimary),
+                  label: Text(
+                    _isLoading
+                        ? 'Menyimpan...'
+                        : (_isEdit ? 'Simpan Perubahan' : 'Simpan Data Lahan'),
+                    style: AppText.title(context, color: p.onPrimary),
                   ),
-                  elevation: 2,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: p.primary,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppSpace.radiusTile),
+                    ),
+                    elevation: 2,
+                  ),
                 ),
               ),
-            ),
             ),
             const SizedBox(height: 12),
             SizedBox(
@@ -857,10 +1033,7 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
                 ),
               ),
               Flexible(
-                child: StatusBadge(
-                  label: sectionTag,
-                  kind: BadgeKind.success,
-                ),
+                child: StatusBadge(label: sectionTag, kind: BadgeKind.success),
               ),
             ],
           ),
@@ -1013,8 +1186,7 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(AppSpace.radiusTile),
               ),
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             ),
           ),
         ),
@@ -1047,9 +1219,7 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         decoration: BoxDecoration(
-          color: active
-              ? p.surfaceAlt
-              : p.surfaceAlt.withValues(alpha: .5),
+          color: active ? p.surfaceAlt : p.surfaceAlt.withValues(alpha: .5),
           borderRadius: BorderRadius.circular(AppSpace.radiusTile),
         ),
         child: Row(
@@ -1107,7 +1277,10 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
         hintStyle: AppText.bodySm(context, color: p.hint),
         suffixText: suffix,
         suffixStyle: AppText.caption(context),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 14,
+        ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppSpace.radiusTile),
           borderSide: BorderSide.none,
@@ -1149,8 +1322,8 @@ class _WilayahPickerDialogState extends State<_WilayahPickerDialog> {
       _filtered = s.isEmpty
           ? widget.items
           : widget.items
-              .where((w) => w.name.toLowerCase().contains(s))
-              .toList();
+                .where((w) => w.name.toLowerCase().contains(s))
+                .toList();
     });
   }
 

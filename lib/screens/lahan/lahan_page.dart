@@ -9,6 +9,7 @@ import '../../services/services.dart';
 import '../../widgets/popup_notifikasi.dart';
 import '../../widgets/dashboard_header.dart';
 import '../../widgets/feature_tour.dart';
+import '../../widgets/land_card.dart';
 import '../../widgets/ui_kit.dart';
 import 'detail_lahan_screen.dart';
 import 'tambah_lahan_page.dart';
@@ -263,6 +264,7 @@ class _LahanPageState extends State<LahanPage> {
                     (land['interval_pupuk_minggu'] as num?)?.toInt() ?? 1,
                 wateringIntervalWeeks:
                     (land['interval_siram_minggu'] as num?)?.toInt() ?? 1,
+                photoUrl: land['foto_url']?.toString(),
               ),
             ),
           ),
@@ -301,6 +303,7 @@ class _LahanPageState extends State<LahanPage> {
                 (land['interval_pupuk_minggu'] as num?)?.toInt() ?? 1,
             wateringIntervalWeeks:
                 (land['interval_siram_minggu'] as num?)?.toInt() ?? 1,
+            photoUrl: land['foto_url']?.toString(),
           ),
         ),
       ),
@@ -427,10 +430,7 @@ class _LahanPageState extends State<LahanPage> {
                           : '${dummy.length} Petak (Contoh)',
                     ),
                     const SizedBox(height: 12),
-                    _KelolaLahanBanner(
-                      palette: p,
-                      onAddLand: _openAddLand,
-                    ),
+                    _KelolaLahanBanner(palette: p, onAddLand: _openAddLand),
                     const SizedBox(height: 14),
                     _SearchField(
                       palette: p,
@@ -592,18 +592,13 @@ class _RealLahanCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 62,
-                height: 62,
-                decoration: BoxDecoration(
-                  color: palette.accentSoft,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: palette.accent.withValues(alpha: .3),
-                    width: 1.5,
-                  ),
-                ),
-                child: Icon(Icons.eco, color: palette.accent, size: 30),
+              LandPhotoThumbnail(
+                photoUrl: land['foto_url']?.toString(),
+                size: 62,
+                backgroundColor: palette.accentSoft,
+                borderColor: palette.accent.withValues(alpha: .3),
+                iconColor: palette.accent,
+                iconSize: 30,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -614,12 +609,13 @@ class _RealLahanCard extends StatelessWidget {
                       nama,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: AppText.headline(context, color: palette.title).copyWith(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.2,
-                        height: 1.25,
-                      ),
+                      style: AppText.headline(context, color: palette.title)
+                          .copyWith(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.2,
+                            height: 1.25,
+                          ),
                     ),
                     if (lokasi.isNotEmpty) ...[
                       const SizedBox(height: 4),
@@ -636,7 +632,10 @@ class _RealLahanCard extends StatelessWidget {
                               lokasi,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: AppText.caption(context, color: palette.subtitle),
+                              style: AppText.caption(
+                                context,
+                                color: palette.subtitle,
+                              ),
                             ),
                           ),
                         ],
@@ -653,9 +652,10 @@ class _RealLahanCard extends StatelessWidget {
                         const SizedBox(width: 4),
                         Text(
                           'Umur $umur Bulan',
-                          style: AppText.caption(context, color: palette.subtitle).copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
+                          style: AppText.caption(
+                            context,
+                            color: palette.subtitle,
+                          ).copyWith(fontWeight: FontWeight.w600),
                         ),
                       ],
                     ),
@@ -784,10 +784,7 @@ class _KelolaLahanBanner extends StatelessWidget {
   final AppPalette palette;
   final VoidCallback onAddLand;
 
-  const _KelolaLahanBanner({
-    required this.palette,
-    required this.onAddLand,
-  });
+  const _KelolaLahanBanner({required this.palette, required this.onAddLand});
 
   @override
   Widget build(BuildContext context) {
@@ -810,7 +807,11 @@ class _KelolaLahanBanner extends StatelessWidget {
                   color: palette.accentSoft,
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Icon(Icons.grass_rounded, color: palette.accent, size: 20),
+                child: Icon(
+                  Icons.grass_rounded,
+                  color: palette.accent,
+                  size: 20,
+                ),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -819,8 +820,10 @@ class _KelolaLahanBanner extends StatelessWidget {
                   children: [
                     Text(
                       'Kelola Lahan',
-                      style: AppText.subtitle(context, color: palette.title)
-                          .copyWith(fontWeight: FontWeight.w800),
+                      style: AppText.subtitle(
+                        context,
+                        color: palette.title,
+                      ).copyWith(fontWeight: FontWeight.w800),
                     ),
                     Text(
                       'Tambah lahan baru atau buka detail, jadwal, dan scan.',
@@ -1051,12 +1054,13 @@ class _PlotListCard extends StatelessWidget {
                       plot.name,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: AppText.headline(context, color: palette.title).copyWith(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.2,
-                        height: 1.25,
-                      ),
+                      style: AppText.headline(context, color: palette.title)
+                          .copyWith(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.2,
+                            height: 1.25,
+                          ),
                     ),
                     const SizedBox(height: 2),
                     Text(

@@ -48,8 +48,8 @@ void main() {
 
     await tester.tap(find.text('Jadwal'));
     await tester.pump();
-    expect(find.text('Jadwal Mingguan'), findsOneWidget);
-    expect(find.text('Jadwal Lahan (Server)'), findsOneWidget);
+    expect(find.text('Jadwal & Cuaca'), findsOneWidget);
+    expect(find.text('Prakiraan & agenda harian'), findsOneWidget);
 
     await tester.tap(find.text('Scan'));
     await tester.pump();

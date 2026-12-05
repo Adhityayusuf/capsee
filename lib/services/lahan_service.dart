@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:http/http.dart' as http;
 import 'api_client.dart';
 
 // ─────────────────────────────────────────────────────────
@@ -12,8 +15,8 @@ Future<Map<String, dynamic>> tambahLahan({
   required String kota,
   required String kecamatan,
   required int umurTanamanBulan,
-  String? tanggalTerakhirSiram,  // format: 'YYYY-MM-DD'
-  String? tanggalTerakhirPupuk,  // format: 'YYYY-MM-DD'
+  String? tanggalTerakhirSiram, // format: 'YYYY-MM-DD'
+  String? tanggalTerakhirPupuk, // format: 'YYYY-MM-DD'
   required int intervalPupukMinggu, // 1–12
   int intervalSiramMinggu = 1, // 1–12
 }) async {
@@ -25,8 +28,8 @@ Future<Map<String, dynamic>> tambahLahan({
     'umur_tanaman_bulan': umurTanamanBulan,
     'interval_pupuk_minggu': intervalPupukMinggu,
     'interval_siram_minggu': intervalSiramMinggu,
-    if (tanggalTerakhirSiram != null) 'tanggal_terakhir_siram': tanggalTerakhirSiram,
-    if (tanggalTerakhirPupuk != null) 'tanggal_terakhir_pupuk': tanggalTerakhirPupuk,
+    'tanggal_terakhir_siram': ?tanggalTerakhirSiram,
+    'tanggal_terakhir_pupuk': ?tanggalTerakhirPupuk,
   };
 
   final res = await apiPost(
@@ -40,20 +43,14 @@ Future<Map<String, dynamic>> tambahLahan({
 
 /// Ambil semua lahan milik pengguna yang login.
 Future<List<Map<String, dynamic>>> getDaftarLahan() async {
-  final res = await apiGet(
-    '/api/lahan',
-    headers: await headerAuth(),
-  );
+  final res = await apiGet('/api/lahan', headers: await headerAuth());
   final body = parseResponse(res);
   return List<Map<String, dynamic>>.from(body['lahan']);
 }
 
 /// Ambil detail satu lahan.
 Future<Map<String, dynamic>> getDetailLahan(String idLahan) async {
-  final res = await apiGet(
-    '/api/lahan/$idLahan',
-    headers: await headerAuth(),
-  );
+  final res = await apiGet('/api/lahan/$idLahan', headers: await headerAuth());
   final body = parseResponse(res);
   return body['lahan'] as Map<String, dynamic>;
 }
@@ -76,16 +73,56 @@ Future<Map<String, dynamic>> editLahan(
   if (provinsi != null) payload['provinsi'] = provinsi;
   if (kota != null) payload['kota'] = kota;
   if (kecamatan != null) payload['kecamatan'] = kecamatan;
-  if (umurTanamanBulan != null) payload['umur_tanaman_bulan'] = umurTanamanBulan;
-  if (tanggalTerakhirSiram != null) payload['tanggal_terakhir_siram'] = tanggalTerakhirSiram;
-  if (tanggalTerakhirPupuk != null) payload['tanggal_terakhir_pupuk'] = tanggalTerakhirPupuk;
-  if (intervalPupukMinggu != null) payload['interval_pupuk_minggu'] = intervalPupukMinggu;
-  if (intervalSiramMinggu != null) payload['interval_siram_minggu'] = intervalSiramMinggu;
+  if (umurTanamanBulan != null) {
+    payload['umur_tanaman_bulan'] = umurTanamanBulan;
+  }
+  if (tanggalTerakhirSiram != null) {
+    payload['tanggal_terakhir_siram'] = tanggalTerakhirSiram;
+  }
+  if (tanggalTerakhirPupuk != null) {
+    payload['tanggal_terakhir_pupuk'] = tanggalTerakhirPupuk;
+  }
+  if (intervalPupukMinggu != null) {
+    payload['interval_pupuk_minggu'] = intervalPupukMinggu;
+  }
+  if (intervalSiramMinggu != null) {
+    payload['interval_siram_minggu'] = intervalSiramMinggu;
+  }
 
   final res = await apiPut(
     '/api/lahan/$idLahan',
     headers: await headerAuth(),
     body: jsonEncode(payload),
+  );
+  final body = parseResponse(res);
+  return body['lahan'] as Map<String, dynamic>;
+}
+
+/// Upload foto lahan ke backend untuk disimpan di Cloudinary dan Neon.
+Future<Map<String, dynamic>> uploadFotoLahan(
+  String idLahan,
+  Uint8List bytes, {
+  String fileName = 'foto_lahan.jpg',
+}) async {
+  final request =
+      http.MultipartRequest(
+          'PUT',
+          Uri.parse('$baseUrl/api/lahan/$idLahan/foto'),
+        )
+        ..headers.addAll(await headerAuthMultipart())
+        ..files.add(
+          http.MultipartFile.fromBytes('foto', bytes, filename: fileName),
+        );
+  final res = await apiSend(request);
+  final body = parseResponse(res);
+  return body['lahan'] as Map<String, dynamic>;
+}
+
+/// Hapus URL foto lahan dari database.
+Future<Map<String, dynamic>> hapusFotoLahan(String idLahan) async {
+  final res = await apiDelete(
+    '/api/lahan/$idLahan/foto',
+    headers: await headerAuth(),
   );
   final body = parseResponse(res);
   return body['lahan'] as Map<String, dynamic>;

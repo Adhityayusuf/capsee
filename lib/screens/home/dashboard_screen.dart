@@ -18,6 +18,7 @@ import '../scan/riwayat_scan_screen.dart';
 import '../../services/services.dart';
 import '../../widgets/dashboard_header.dart';
 import '../../widgets/feature_tour.dart';
+import '../../widgets/land_card.dart';
 
 const _dashboardLightPalette = AppPalette(
   background: dashboardLightBackground,
@@ -198,6 +199,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
           _cuacaError = pesanError(e);
         });
       }
+      // Panduan baru dimulai setelah seluruh data (termasuk cuaca) selesai
+      // dimuat, supaya setState pemuatan tidak membangun ulang overlay tour.
+      if (mounted) _scheduleDashboardTour();
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -212,19 +216,35 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   void _scheduleDashboardTour() {
     if (_dashboardTourScheduled) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted || _isLoading) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _dashboardTourScheduled) return;
+      // Tunggu semua data selesai dimuat. Memulai tour saat masih ada setState
+      // membuat overlay dibangun ulang di tengah animasi sehingga tombol
+      // "Next" bisa berhenti merespons.
+      if (_isLoading || _loadingCuaca) return;
+      // Jangan mulai saat pengguna sudah pindah tab: target dashboard berada
+      // di halaman yang tidak terlihat dan sorotan bisa muncul di tempat salah.
+      if (_tab != 0 || _activeScanLand != null) return;
       _dashboardTourScheduled = true;
-      await FeatureTour.start(
-        pageKey: 'dashboard',
-        keys: [
-          _weatherTourKey,
-          _addLandTourKey,
-          _notificationTourKey,
-          _accountTourKey,
-          _bottomNavTourKey,
-        ],
-      );
+      Future<void>.delayed(const Duration(milliseconds: 300), () async {
+        if (!mounted) return;
+        // Pengguna bisa berpindah tab selama jeda; batalkan agar sorotan
+        // tidak tampil di atas halaman yang tidak aktif.
+        if (_tab != 0 || _activeScanLand != null) {
+          _dashboardTourScheduled = false;
+          return;
+        }
+        await FeatureTour.start(
+          pageKey: 'dashboard',
+          keys: [
+            _weatherTourKey,
+            _addLandTourKey,
+            _notificationTourKey,
+            _accountTourKey,
+            _bottomNavTourKey,
+          ],
+        );
+      });
     });
   }
 
@@ -388,7 +408,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   });
                   // Kembali ke dashboard → segarkan daftar agar tidak basi
                   // (mis. habis hapus lahan di tab lahan).
-                  if (target == 0) _muatUlangLahan();
+                  if (target == 0) {
+                    _muatUlangLahan();
+                    // Jika tutorial dashboard tertunda karena pengguna pindah
+                    // tab saat data dimuat, tampilkan sekarang.
+                    _scheduleDashboardTour();
+                  }
                 },
                 onScan: () => _openScan(),
               ),
@@ -1179,18 +1204,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: p.accentSoft,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: p.accent.withValues(alpha: .3),
-                    width: 1.5,
-                  ),
-                ),
-                child: Icon(Icons.eco_rounded, color: p.accent, size: 28),
+              LandPhotoThumbnail(
+                photoUrl: land['foto_url']?.toString(),
+                size: 52,
+                backgroundColor: p.accentSoft,
+                borderColor: p.accent.withValues(alpha: .3),
+                iconColor: p.accent,
+                iconSize: 28,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -1434,6 +1454,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           (land['interval_pupuk_minggu'] as num?)?.toInt() ?? 1,
       wateringIntervalWeeks:
           (land['interval_siram_minggu'] as num?)?.toInt() ?? 1,
+      photoUrl: land['foto_url']?.toString(),
     );
   }
 

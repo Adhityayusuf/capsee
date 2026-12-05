@@ -1,7 +1,7 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:image/image.dart' as img_lib;
 import 'package:image_picker/image_picker.dart';
 import 'package:showcaseview/showcaseview.dart';
 
@@ -10,7 +10,9 @@ import '../../core/app_theme.dart';
 import '../../core/ml/chili_object_validator.dart';
 import '../../core/ml/fruit_detector.dart';
 import '../../core/ml/image_quality_validator.dart';
-import '../../core/ml/leaf_classifier.dart';
+import '../../core/ml/inference_result.dart';
+import '../../core/ml/leaf_detector.dart';
+import '../../core/ml/model_loader.dart';
 import '../../models/activity_log.dart';
 import '../../models/land_data.dart';
 import '../../widgets/land_card.dart';
@@ -95,6 +97,9 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
 
   void _scheduleDetailTour() {
     if (_detailTourScheduled) return;
+    // Saat masuk langsung ke tab Jadwal, biarkan panduan Jadwal yang tampil.
+    // Dua tour yang saling menutup bisa membuat tombol Next terasa macet.
+    if (_tabIndex == 1) return;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       _detailTourScheduled = true;
@@ -109,6 +114,8 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
   void dispose() {
     _catatanController.dispose();
     _bagianController.dispose();
+    // Lepaskan interpreter TFLite saat layar scan ditutup.
+    ModelLoader.disposeAll();
     super.dispose();
   }
 
@@ -486,14 +493,19 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
         if (!mounted) return;
         setState(() => _isAnalyzing = false);
 
+        final problemKind = isLeaf
+            ? ScanProblemKind.invalidLeaf
+            : ScanProblemKind.invalidFruit;
+        final objectLabel = isLeaf ? 'daun cabai' : 'buah cabai';
+
         // Jika tidak ada deteksi sama sekali, navigasi ke screen gagal
-        if (fruitResult.isEmpty) {
+        if (yoloResult.isEmpty) {
           await Navigator.of(context).push(
             MaterialPageRoute(
               builder: (_) => ScanValidasiGagalScreen(
-                kind: ScanProblemKind.invalidFruit,
+                kind: problemKind,
                 customMessage:
-                    'Belum ditemukan objek buah cabai yang dapat dikenali. '
+                    'Belum ditemukan objek $objectLabel yang dapat dikenali. '
                     'Silakan ambil gambar ulang.',
                 onAmbilUlang: _openScanCamera,
                 onPilihLain: () => _pickFromGallery(),
@@ -503,31 +515,60 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
           return;
         }
 
-        final labels = fruitResult.detections
+        // Gerbang plausibilitas opsional (nonaktif secara default).
+        final topConfidence = yoloResult.detections
+            .map((d) => d.confidence)
+            .reduce(math.max);
+        final plausibility = chiValidator.evaluateConfidence(
+          scanType: bagian,
+          topConfidence: topConfidence,
+        );
+        if (!plausibility.isValid) {
+          await Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => ScanValidasiGagalScreen(
+                kind: problemKind,
+                customMessage: plausibility.reason,
+                onAmbilUlang: _openScanCamera,
+                onPilihLain: _pickFromGallery,
+              ),
+            ),
+          );
+          return;
+        }
+
+        final labels = yoloResult.detections
             .map((detection) => detection.className)
             .toSet()
             .join(', ');
         setState(() {
-          _hasilStatusModel =
-              fruitResult.detections.every((detection) => detection.isHealthy)
-              ? 'sehat'
-              : 'tidak_sehat';
+          _isAnalyzing = false;
+          _hasilStatusModel = yoloResult.isHealthy ? 'sehat' : 'tidak_sehat';
           _hasilLabelModel = labels;
-          _hasilSkorModel = fruitResult.detections
+          _hasilSkorModel = yoloResult.detections
               .map((detection) => detection.confidencePercent)
               .reduce((a, b) => a > b ? a : b);
         });
 
         final saved = await Navigator.of(context).push<bool>(
           MaterialPageRoute(
-            builder: (_) => ScanBuahResultScreen(
-              imageBytes: bytes,
-              result: fruitResult,
-              imageWidth: origW,
-              imageHeight: origH,
-              onScanUlang: _openScanCamera,
-              onSimpan: _simpanHasilScan,
-            ),
+            builder: (_) => isLeaf
+                ? ScanDaunResultScreen(
+                    imageBytes: bytes,
+                    result: yoloResult,
+                    imageWidth: yoloResult.imageWidth,
+                    imageHeight: yoloResult.imageHeight,
+                    onScanUlang: _openScanCamera,
+                    onSimpan: _simpanHasilScan,
+                  )
+                : ScanBuahResultScreen(
+                    imageBytes: bytes,
+                    result: yoloResult,
+                    imageWidth: yoloResult.imageWidth,
+                    imageHeight: yoloResult.imageHeight,
+                    onScanUlang: _openScanCamera,
+                    onSimpan: _simpanHasilScan,
+                  ),
           ),
         );
         if (saved == true && mounted) {
@@ -544,19 +585,52 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
       if (!mounted) return;
       setState(() => _isAnalyzing = false);
 
-      // Cek apakah error karena file model belum ada
+      // Penolakan dari backend (bila jalur API dipakai kembali) untuk gambar
+      // yang bukan tanaman cabai.
+      if (e is ApiException && e.code == apiCodeNotChiliPlant) {
+        setState(() {
+          _scanResult = null;
+          _scanKeterangan = null;
+        });
+        if (!mounted) return;
+        await Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => ScanValidasiGagalScreen(
+            kind: _bagianTanaman == 'daun'
+                ? ScanProblemKind.invalidLeaf
+                : ScanProblemKind.invalidFruit,
+            customMessage:
+                'Capsee hanya dapat memeriksa daun atau buah cabai. '
+                'Ambil gambar tanaman cabai dan pastikan bagian tersebut '
+                'terlihat jelas di dalam bingkai.',
+            onAmbilUlang: _openScanCamera,
+            onPilihLain: _pickFromGallery,
+          ),
+        ));
+        return;
+      }
+
+      // Bedakan gagal memuat model dengan kegagalan inference lainnya.
       final errorMsg = e.toString();
-      if (errorMsg.contains('assets/models') ||
-          errorMsg.contains('tflite') ||
-          errorMsg.contains('model')) {
+      final isModelLoadFailure = errorMsg.contains('assets/models') ||
+          errorMsg.contains('Gagal memuat model TFLite');
+      if (isModelLoadFailure) {
         _showError(
-          'Model TFLite belum tersedia.\n'
-          'Pastikan file best.tflite (daun) dan yolov5n.tflite (buah) '
+          'Model TFLite belum tersedia atau gagal dimuat.\n'
+          'Pastikan file yolov5n-daun.tflite (daun) dan yolov5n.tflite (buah) '
           'sudah diletakkan di folder assets/models/ dan flutter pub get sudah dijalankan.\n\n'
           'Detail: $errorMsg',
         );
       } else {
-        _showError('Gagal melakukan pemeriksaan: ${pesanError(e)}');
+        if (!mounted) return;
+        await Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => ScanValidasiGagalScreen(
+            kind: ScanProblemKind.inferenceError,
+            customMessage:
+                'Terjadi kesalahan saat memproses gambar: ${pesanError(e)}',
+            onAmbilUlang: _openScanCamera,
+            onPilihLain: _pickFromGallery,
+          ),
+        ));
       }
     } finally {
       if (mounted && _isAnalyzing) {
@@ -929,22 +1003,14 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
       padding: const EdgeInsets.all(14),
       child: Row(
         children: [
-          Container(
-            width: 56,
-            height: 56,
-            decoration: BoxDecoration(
-              color: p.accentSoft,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: p.accent.withValues(alpha: .3),
-                width: 1.5,
-              ),
-            ),
-            child: Icon(
-              Icons.local_florist_rounded,
-              color: p.primary,
-              size: 28,
-            ),
+          LandPhotoThumbnail(
+            photoUrl: _land.photoUrl,
+            size: 56,
+            backgroundColor: p.accentSoft,
+            borderColor: p.accent.withValues(alpha: .3),
+            iconColor: p.primary,
+            placeholderIcon: Icons.local_florist_rounded,
+            iconSize: 28,
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -1433,18 +1499,14 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
       ],
       child: Row(
         children: [
-          Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              color: p.accentSoft,
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: p.accent.withValues(alpha: .3),
-                width: 1.5,
-              ),
-            ),
-            child: Icon(Icons.eco_rounded, size: 28, color: p.primary),
+          LandPhotoThumbnail(
+            photoUrl: land.photoUrl,
+            size: 52,
+            backgroundColor: p.accentSoft,
+            borderColor: p.accent.withValues(alpha: .3),
+            iconColor: p.primary,
+            iconSize: 28,
+            isCircle: true,
           ),
           const SizedBox(width: 14),
           Expanded(
