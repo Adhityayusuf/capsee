@@ -1,0 +1,2 @@
+ALTER TABLE public.lahan
+ADD COLUMN IF NOT EXISTS foto_url TEXT;

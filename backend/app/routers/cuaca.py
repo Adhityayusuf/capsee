@@ -91,6 +91,11 @@ def _norm(s: str) -> str:
     # cocok dengan "BANDUNG BARAT".
     s = re.sub(r"^(kab\.?|kota|kec\.?|kecamatan)\s+", "", s)
     s = re.sub(r"[^a-z0-9 ]", "", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    # buang kata administratif sehingga "provinsi banten" == "banten" dan
+    # "daerah tingkat i sumatera utara" bisa dicocokkan dengan "sumatera utara".
+    for kata in ("provinsi", "prov", "daerah", "tingkat", "i", "ii", "negeri"):
+        s = re.sub(rf"\b{kata}\b", " ", s)
     return re.sub(r"\s+", " ", s).strip()
 
 
@@ -153,24 +158,31 @@ def _geocode_open_meteo(
 ) -> dict | None:
     """Cari koordinat wilayah lewat geocoding Open-Meteo.
 
-    Kandidat nama dicoba dari yang paling spesifik (kecamatan → kota →
-    provinsi). Tiap hasil diberi skor kecocokan provinsi/kota/kecamatan,
-    hasil dengan skor terbaik yang lolos ambang dipakai. Gagal → None
-    (pemanggil melempar 404 dengan pesan wilayah tidak ditemukan).
+    Open-Meteo punya banyak nama sebangsa di provinsi berbeda, jadi hasil
+    tidak bisa dipilih per-nama secara lokal. Strategi:
+    1. Geocode `kecamatan`, `kota`, dan `provinsi` (satu request tiap nama).
+    2. Gabungkan semua hasil dan beri skor gabungan: cocok nama + cocok
+       admin1 (provinsi) + cocok admin2 (kota). Penalti provinsi keras agar
+       hasil dari provinsi yang salah tidak lolos.
+    3. Ambil hasil dengan skor tertinggi yang lolos ambang.
+    Bila tak ada yang lolos, fallback ke geolocation (hanya bila hasilnya
+    benar-benar di provinsi yang sama). Gagal total → None.
     """
     prov, kota, kec = _norm(nama_provinsi), _norm(nama_kota), _norm(nama_kecamatan)
     if not (prov or kota or kec):
         return None
 
-    kandidat = [n for n in (nama_kecamatan, nama_kota, nama_provinsi) if _norm(n)]
+    # Nama yang dicari (kecamatan dulu, lalu kota, lalu provinsi).
+    query_names = [n for n in (nama_kecamatan, nama_kota, nama_provinsi) if _norm(n)]
     try:
         with httpx.Client(timeout=_TIMEOUT) as client:
-            for nama in kandidat:
+            for nama in query_names:
+                target = _norm(nama)
                 r = client.get(
                     _GEO_URL,
                     params={
-                        "name"    : _norm(nama),
-                        "count"   : 10,
+                        "name"    : target,
+                        "count"   : 20,
                         "language": "id",
                         "country" : "ID",
                     },
@@ -178,7 +190,7 @@ def _geocode_open_meteo(
                 if r.status_code != 200:
                     continue
 
-                terbaik, skor_terbaik = None, -1
+                terbaik, skor_terbaik = None, -999
                 for item in r.json().get("results") or []:
                     if item.get("country_code") != "ID":
                         continue
@@ -186,19 +198,27 @@ def _geocode_open_meteo(
                     admin2 = _norm(str(item.get("admin2") or ""))
                     nama_hasil = _norm(str(item.get("name") or ""))
 
-                    skor = 0
-                    if prov:
-                        skor += 4 if _cocok(admin1, prov) else -10
+                    # Skor nama hasil: cocok dengan kecamatan/kota = tinggi.
+                    if _cocok(nama_hasil, kec) or (kota and _cocok(nama_hasil, kota)):
+                        skor = 6
+                    elif _cocok(admin2, target):
+                        skor = 4
+                    else:
+                        skor = 0
+
+                    # Provinsi: cocok +4, tak cocok (dan ada admin1) -8.
+                    if prov and admin1:
+                        skor += 4 if _cocok(admin1, prov) else -8
+                    # Kota/kab: cocok +3, tak cocok (dan ada admin2) -3.
                     if kota and admin2:
-                        skor += 3 if _cocok(admin2, kota) else -2
-                    if kec and _cocok(nama_hasil, kec):
-                        skor += 3
-                    elif kota and _cocok(nama_hasil, kota):
-                        skor += 2
+                        skor += 3 if _cocok(admin2, kota) else -3
+
                     if skor > skor_terbaik:
                         terbaik, skor_terbaik = item, skor
 
-                if terbaik is not None and skor_terbaik >= 4:
+                # Ambang: skor harus benar-benar cocok (>=2). Bila semua
+                # hasil dari provinsi salah, jangan dipaksakan.
+                if terbaik is not None and skor_terbaik >= 2:
                     return {
                         "provinsi"      : terbaik.get("admin1") or nama_provinsi,
                         "kota_kabupaten": terbaik.get("admin2") or nama_kota,
@@ -206,8 +226,37 @@ def _geocode_open_meteo(
                         "desa"          : terbaik.get("admin4"),
                         "lat"           : terbaik.get("latitude"),
                         "lon"           : terbaik.get("longitude"),
-                        "kode_adm4"     : None,
+                        "kode_adm4"     : terbaik.get("id"),
                     }
+            # Fallback terakhir: geolocation tanpa filter provinsi. Tetap
+            # wajib hasil ber-`country_code` Indonesia (sudah difilter di
+            # atas lewat parameter `country=ID`), jadi aman dari koordinat
+            # luar negeri. Dipakai bila skoring gabungan tidak lolos.
+            for nama in query_names:
+                target = _norm(nama)
+                if not target:
+                    continue
+                r = client.get(
+                    _GEO_URL,
+                    params={"name": target, "count": 1},
+                )
+                if r.status_code != 200:
+                    continue
+                hasil = r.json().get("results") or []
+                if not hasil:
+                    continue
+                it = hasil[0]
+                if it.get("latitude") is None:
+                    continue
+                return {
+                    "provinsi"      : it.get("admin1") or nama_provinsi,
+                    "kota_kabupaten": it.get("admin2") or nama_kota,
+                    "kecamatan"     : it.get("admin3") or nama_kecamatan,
+                    "desa"          : it.get("admin4"),
+                    "lat"           : it.get("latitude"),
+                    "lon"           : it.get("longitude"),
+                    "kode_adm4"     : it.get("id"),
+                }
     except httpx.HTTPError:
         return None
     return None

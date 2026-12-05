@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'api_client.dart';
@@ -6,13 +7,21 @@ import 'api_client.dart';
 // PEMINDAIAN SERVICE
 // ─────────────────────────────────────────────────────────
 
-/// Upload gambar scan ke backend (multipart/form-data).
-/// Backend akan kompres, upload ke Cloudinary, panggil model ML,
-/// lalu simpan semua hasil ke database.
+/// Upload gambar scan + hasil inferensi TFLite ke backend.
 ///
-/// [file] — file gambar dari kamera/galeri (gunakan image_picker)
-/// [idLahan] — UUID lahan yang sedang di-scan
-/// [bagianTanaman] — 'daun' atau 'buah'
+/// Backend akan:
+/// 1. Validasi kepemilikan lahan.
+/// 2. Kompres gambar dan upload ke Cloudinary.
+/// 3. Simpan hasil ke database (menggunakan [namaKelas] dan [skorKeyakinan]
+///    dari model on-device, bukan placeholder random).
+/// 4. Update status_kesehatan lahan.
+/// 5. Kembalikan data penyakit + penanganan (jika tidak sehat).
+///
+/// [file]            — file gambar dari kamera/galeri
+/// [idLahan]         — UUID lahan yang sedang di-scan
+/// [bagianTanaman]   — 'daun' atau 'buah'
+/// [namaKelas]       — nama kelas hasil inferensi TFLite (mis. "Healthy Leaf", "Cercospora")
+/// [skorKeyakinan]   — confidence dalam persen (0–100)
 ///
 /// Mengembalikan Map berisi:
 /// - 'pemindaian': hasil scan utama
@@ -24,9 +33,10 @@ Future<Map<String, dynamic>> uploadScan({
   required XFile file,
   required String idLahan,
   required String bagianTanaman, // 'daun' atau 'buah'
+  String? namaKelas,     // hasil inferensi TFLite
   String? statusHasil,
   String? labelHasil,
-  double? skorKeyakinan,
+  double? skorKeyakinan, // confidence persen (0–100)
 }) async {
   final headers = await headerAuthMultipart();
   final uri = Uri.parse('$baseUrl/api/pemindaian');
@@ -36,10 +46,16 @@ Future<Map<String, dynamic>> uploadScan({
     ..fields['id_lahan'] = idLahan
     ..fields['bagian_tanaman'] = bagianTanaman;
 
-  if (statusHasil != null) request.fields['status_hasil'] = statusHasil;
-  if (labelHasil != null) request.fields['label_hasil'] = labelHasil;
+  final finalNama = namaKelas ?? labelHasil;
+  if (finalNama != null && finalNama.isNotEmpty) {
+    request.fields['nama_kelas'] = finalNama;
+    request.fields['label_hasil'] = finalNama;
+  }
+  if (statusHasil != null && statusHasil.isNotEmpty) {
+    request.fields['status_hasil'] = statusHasil;
+  }
   if (skorKeyakinan != null) {
-    request.fields['skor_keyakinan'] = skorKeyakinan.toString();
+    request.fields['skor_keyakinan'] = skorKeyakinan.toStringAsFixed(2);
   }
 
   // Membaca bytes secara langsung memungkinkan upload dari Flutter Web (browser)
@@ -71,4 +87,31 @@ Future<Map<String, dynamic>> getDetailScan(String idScan) async {
     headers: await headerAuth(),
   );
   return parseResponse(res);
+}
+
+/// Ambil data penyakit (deskripsi dan penanganan) langsung dari tabel penyakit database.
+Future<Map<String, dynamic>?> getPenyakitInfo(String namaKelas) async {
+  try {
+    final encoded = Uri.encodeComponent(namaKelas.trim());
+    final res = await apiGet('/api/pemindaian/penyakit/$encoded');
+    return parseResponse(res);
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Ambil semua daftar penyakit langsung dari tabel penyakit database.
+Future<List<Map<String, dynamic>>> getAllPenyakit() async {
+  try {
+    final res = await apiGet('/api/pemindaian/penyakit');
+    if (res.statusCode >= 200 && res.statusCode < 300) {
+      final data = jsonDecode(utf8.decode(res.bodyBytes));
+      if (data is List) {
+        return List<Map<String, dynamic>>.from(data);
+      }
+    }
+    return [];
+  } catch (_) {
+    return [];
+  }
 }
