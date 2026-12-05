@@ -52,6 +52,9 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
 
   // Data lahan yang bisa berubah setelah diedit.
   late LandData _land = widget.land;
+  List<ActivityLog> _activityLogs = [];
+  bool _riwayatLoading = true;
+  String? _riwayatError;
 
   // State alur scan.
   bool _isAnalyzing = false;
@@ -88,6 +91,7 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
     _tabIndex = widget.initialTab.clamp(0, 2).toInt();
     _cameraOpen = _tabIndex == 0;
     _loadCuaca();
+    if (_tabIndex == 2) _loadRiwayat();
     _scheduleDetailTour();
   }
 
@@ -233,30 +237,68 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
     'Diagnosa Scan',
     'Penyiraman',
     'Pemupukan',
-    'Tindakan',
+    'Peringatan',
+    'Kegiatan Lain',
   ];
 
   List<ActivityLog> get _visibleLogs {
-    if (_filter == 'Semua Aktivitas') return sampleActivityLogs;
+    if (_filter == 'Semua Aktivitas') return _activityLogs;
     switch (_filter) {
       case 'Diagnosa Scan':
-        return sampleActivityLogs
+        return _activityLogs
             .where((l) => l.category == ActivityCategory.scan)
             .toList();
       case 'Penyiraman':
-        return sampleActivityLogs
+        return _activityLogs
             .where((l) => l.category == ActivityCategory.irrigation)
             .toList();
       case 'Pemupukan':
-        return sampleActivityLogs
+        return _activityLogs
             .where((l) => l.category == ActivityCategory.fertilizer)
             .toList();
-      case 'Tindakan':
-        return sampleActivityLogs
+      case 'Peringatan':
+        return _activityLogs
             .where((l) => l.category == ActivityCategory.alert)
             .toList();
+      case 'Kegiatan Lain':
+        return _activityLogs
+            .where((l) => l.category == ActivityCategory.other)
+            .toList();
       default:
-        return sampleActivityLogs;
+        return _activityLogs;
+    }
+  }
+
+  Future<void> _loadRiwayat({bool showLoading = false}) async {
+    final idLahan = (_land.id ?? '').trim();
+    if (idLahan.isEmpty) {
+      _riwayatLoading = false;
+      _riwayatError = 'Data lahan belum tersinkron.';
+      return;
+    }
+
+    if (showLoading && mounted) {
+      setState(() {
+        _riwayatLoading = true;
+        _riwayatError = null;
+      });
+    }
+
+    try {
+      final rows = await getRiwayat(idLahan);
+      final logs = rows.map(ActivityLog.fromMap).toList();
+      if (!mounted) return;
+      setState(() {
+        _activityLogs = logs;
+        _riwayatLoading = false;
+        _riwayatError = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _riwayatLoading = false;
+        _riwayatError = pesanError(e);
+      });
     }
   }
 
@@ -406,12 +448,48 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
         return;
       }
 
-      // ── 3. Inferensi model YOLOv5n (daun maupun buah) ───────────────────
-      if (bagian == 'daun' || bagian == 'buah') {
-        final isLeaf = bagian == 'daun';
-        final YoloInferenceResult yoloResult = isLeaf
-            ? await LeafDetector().detect(bytes)
-            : await FruitDetector().detect(bytes);
+      // ── 3a. Inferensi model daun (MobileNetV2) ──────────────────────────
+      if (bagian == 'daun') {
+        final classifier = LeafClassifier();
+        final leafResult = await classifier.classify(bytes);
+        if (!mounted) return;
+        setState(() {
+          _isAnalyzing = false;
+          _hasilStatusModel = leafResult.isHealthy ? 'sehat' : 'tidak_sehat';
+          _hasilLabelModel = leafResult.className;
+          _hasilSkorModel = leafResult.confidencePercent;
+        });
+
+        final saved = await Navigator.of(context).push<bool>(
+          MaterialPageRoute(
+            builder: (_) => ScanDaunResultScreen(
+              imageBytes: bytes,
+              result: leafResult,
+              onScanUlang: _openScanCamera,
+              onSimpan: _simpanHasilScan,
+            ),
+          ),
+        );
+        if (saved == true && mounted) {
+          await widget.onScanSaved?.call();
+          if (mounted) {
+            await _loadRiwayat(showLoading: true);
+            if (!mounted) return;
+            await showSuccessPopup(context, 'Hasil scan disimpan ke riwayat.');
+          }
+        }
+        return;
+      }
+
+      // ── 3b. Inferensi model buah (YOLOv5n) ──────────────────────────────
+      if (bagian == 'buah') {
+        // Ambil dimensi gambar asli untuk mapping bounding box
+        final decodedImg = img_lib.decodeImage(bytes);
+        final origW = decodedImg?.width.toDouble() ?? 320.0;
+        final origH = decodedImg?.height.toDouble() ?? 320.0;
+
+        final detector = FruitDetector();
+        final fruitResult = await detector.detect(bytes);
         if (!mounted) return;
         setState(() => _isAnalyzing = false);
 
@@ -496,6 +574,8 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
         if (saved == true && mounted) {
           await widget.onScanSaved?.call();
           if (mounted) {
+            await _loadRiwayat(showLoading: true);
+            if (!mounted) return;
             await showSuccessPopup(context, 'Hasil scan disimpan ke riwayat.');
           }
         }
@@ -1281,6 +1361,7 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
                       _tabIndex = i;
                       _cameraOpen = i == 0;
                     });
+                    if (i == 2) _loadRiwayat(showLoading: true);
                   },
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 150),
@@ -1337,18 +1418,56 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
                 const SizedBox(height: 14),
                 _buildFilterChips(),
                 const SizedBox(height: 14),
-                _buildStatsCard(),
-                const SizedBox(height: 20),
-                _buildSectionTitle(),
-                const SizedBox(height: 12),
-                for (final log in _visibleLogs) ...[
-                  _ActivityCard(log: log),
+                if (_riwayatLoading)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 36),
+                    child: Column(
+                      children: [
+                        CircularProgressIndicator(),
+                        SizedBox(height: 12),
+                        Text('Memuat riwayat lahan...'),
+                      ],
+                    ),
+                  )
+                else if (_riwayatError != null)
+                  EmptyState(
+                    icon: Icons.cloud_off_outlined,
+                    title: 'Riwayat belum dapat dimuat',
+                    message: _riwayatError!,
+                    actionLabel: (_land.id ?? '').trim().isNotEmpty
+                        ? 'Coba Lagi'
+                        : null,
+                    onAction: (_land.id ?? '').trim().isNotEmpty
+                        ? () => _loadRiwayat(showLoading: true)
+                        : null,
+                  )
+                else ...[
+                  _buildStatsCard(),
+                  const SizedBox(height: 20),
+                  _buildSectionTitle(),
                   const SizedBox(height: 12),
+                  if (_visibleLogs.isEmpty)
+                    EmptyState(
+                      icon: Icons.history_rounded,
+                      title: _activityLogs.isEmpty
+                          ? 'Belum ada riwayat'
+                          : 'Tidak ada aktivitas',
+                      message: _activityLogs.isEmpty
+                          ? 'Aktivitas untuk lahan ini akan tampil setelah tercatat di server.'
+                          : 'Tidak ada aktivitas yang cocok dengan filter ini.',
+                    )
+                  else
+                    for (final log in _visibleLogs) ...[
+                      _ActivityCard(log: log),
+                      const SizedBox(height: 12),
+                    ],
+                  if (_activityLogs.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    _buildBottomActions(),
+                    const SizedBox(height: 14),
+                    _buildFooterNote(),
+                  ],
                 ],
-                const SizedBox(height: 6),
-                _buildBottomActions(),
-                const SizedBox(height: 14),
-                _buildFooterNote(),
               ],
             ),
           ),
@@ -1566,8 +1685,11 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
     final p = context.palette;
     final counts = {
       for (final cat in ActivityCategory.values)
-        cat: sampleActivityLogs.where((l) => l.category == cat).length,
+        cat: _activityLogs.where((log) => log.category == cat).length,
     };
+    final otherCount =
+        (counts[ActivityCategory.alert] ?? 0) +
+        (counts[ActivityCategory.other] ?? 0);
 
     return CapseeCard(
       child: Column(
@@ -1578,7 +1700,7 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '${sampleActivityLogs.length + 24} Catatan Terverifikasi',
+                  '${_activityLogs.length} Catatan Aktivitas',
                   style: AppText.subtitle(
                     context,
                   ).copyWith(fontWeight: FontWeight.w800),
@@ -1594,7 +1716,7 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
                   borderRadius: BorderRadius.circular(AppSpace.radiusPill),
                 ),
                 child: Text(
-                  '30 Hari Terakhir',
+                  'Dari Server',
                   style: AppText.micro(
                     context,
                     color: p.subtitle,
@@ -1611,8 +1733,8 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
               _buildStatColumn('${counts[ActivityCategory.scan]}', 'Scan AI'),
               _buildStatDivider(),
               _buildStatColumn(
-                '${(counts[ActivityCategory.irrigation] ?? 0) * 8}',
-                'Irigasi',
+                '${counts[ActivityCategory.irrigation]}',
+                'Siram',
               ),
               _buildStatDivider(),
               _buildStatColumn(
@@ -1620,7 +1742,7 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
                 'Pupuk',
               ),
               _buildStatDivider(),
-              _buildStatColumn('${counts[ActivityCategory.alert]}', 'Tindakan'),
+              _buildStatColumn('$otherCount', 'Lainnya'),
             ],
           ),
         ],
@@ -1659,39 +1781,18 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
             style: AppText.title(context).copyWith(fontWeight: FontWeight.w800),
           ),
         ),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          decoration: BoxDecoration(
-            color: p.surfaceAlt,
-            borderRadius: BorderRadius.circular(AppSpace.radiusPill),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 7,
-                height: 7,
-                decoration: BoxDecoration(
-                  color: p.primary,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                'Sensor Realtime',
-                style: AppText.micro(
-                  context,
-                  color: p.subtitle,
-                ).copyWith(fontWeight: FontWeight.w700),
-              ),
-            ],
-          ),
+        IconButton(
+          tooltip: 'Muat ulang riwayat',
+          onPressed: _riwayatLoading
+              ? null
+              : () => _loadRiwayat(showLoading: true),
+          icon: Icon(Icons.refresh_rounded, color: p.accent),
+          visualDensity: VisualDensity.compact,
         ),
       ],
     );
   }
 
-  // Tombol aksi bawah: Tambah Catatan + Ekspor Log
   Widget _buildBottomActions() {
     final p = context.palette;
     return SizedBox(
@@ -1727,8 +1828,7 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
         const SizedBox(width: 6),
         Expanded(
           child: Text(
-            'Seluruh riwayat tercatat dan terenkripsi otomatis dengan '
-            'sensor IoT kebun.',
+            'Riwayat ini menampilkan aktivitas yang tersimpan untuk lahan ini.',
             style: AppText.caption(context).copyWith(height: 1.4),
           ),
         ),
@@ -1785,15 +1885,19 @@ class _ActivityCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 5),
-                Text(
-                  log.title,
-                  style: AppText.subtitle(
-                    context,
-                  ).copyWith(fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 5),
-                Text(log.description, style: AppText.body(context)),
+                if (log.title.isNotEmpty) ...[
+                  const SizedBox(height: 5),
+                  Text(
+                    log.title,
+                    style: AppText.subtitle(
+                      context,
+                    ).copyWith(fontWeight: FontWeight.w800),
+                  ),
+                ],
+                if (log.description.isNotEmpty) ...[
+                  const SizedBox(height: 5),
+                  Text(log.description, style: AppText.body(context)),
+                ],
                 if (log.stats != null) ...[
                   const SizedBox(height: 10),
                   _StatsRow(items: log.stats!),

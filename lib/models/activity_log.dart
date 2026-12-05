@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/app_colors.dart';
 
 /// Kategori aktivitas dalam kronologi, menentukan warna & ikon default.
-enum ActivityCategory { scan, irrigation, alert, fertilizer }
+enum ActivityCategory { scan, irrigation, alert, fertilizer, other }
 
 extension ActivityCategoryStyle on ActivityCategory {
   Color get color {
@@ -16,6 +16,8 @@ extension ActivityCategoryStyle on ActivityCategory {
         return AppColors.error;
       case ActivityCategory.fertilizer:
         return AppColors.primary;
+      case ActivityCategory.other:
+        return AppColors.info;
     }
   }
 
@@ -29,6 +31,8 @@ extension ActivityCategoryStyle on ActivityCategory {
         return AppColors.errorContainer;
       case ActivityCategory.fertilizer:
         return AppColors.primarySoft;
+      case ActivityCategory.other:
+        return AppColors.infoSoft;
     }
   }
 }
@@ -89,114 +93,77 @@ class ActivityLog {
     this.photo,
     this.action,
   });
+
+  factory ActivityLog.fromMap(Map<String, dynamic> data) {
+    final type = (data['jenis_aktivitas'] ?? '').toString().toLowerCase();
+    late final ActivityCategory category;
+    late final IconData icon;
+    late final String label;
+
+    switch (type) {
+      case 'scan':
+        category = ActivityCategory.scan;
+        icon = Icons.document_scanner_outlined;
+        label = 'Hasil Scan';
+        break;
+      case 'siram':
+        category = ActivityCategory.irrigation;
+        icon = Icons.water_drop_outlined;
+        label = 'Penyiraman';
+        break;
+      case 'pupuk':
+        category = ActivityCategory.fertilizer;
+        icon = Icons.eco_outlined;
+        label = 'Pemupukan';
+        break;
+      case 'peringatan':
+        category = ActivityCategory.alert;
+        icon = Icons.warning_amber_rounded;
+        label = 'Peringatan';
+        break;
+      default:
+        category = ActivityCategory.other;
+        icon = Icons.history_rounded;
+        label = 'Kegiatan Lain';
+    }
+
+    final description = (data['deskripsi'] ?? '').toString().trim();
+    return ActivityLog(
+      category: category,
+      icon: icon,
+      badge: label,
+      time: _formatActivityTime(data['terjadi_pada']),
+      title: '',
+      description: description.isEmpty
+          ? 'Tidak ada keterangan aktivitas.'
+          : description,
+    );
+  }
 }
 
-/// Data contoh untuk mengisi tampilan Detail Lahan.
-/// Ganti dengan data dari API saat backend sudah tersedia.
-final List<ActivityLog> sampleActivityLogs = [
-  const ActivityLog(
-    category: ActivityCategory.scan,
-    icon: Icons.check_circle_outline_rounded,
-    badge: 'Diagnosa Scan AI',
-    time: '09:41 WIB • Hari ini',
-    title: 'Tanaman Sehat & Bebas Hama',
-    description:
-        'SPAD Index 94%, tidak ada bercak atau kutu terdeteksi pada '
-        'kanopi daun utama petak cabai.',
-    photo: PhotoResult(
-      caption: 'Sampel Kanopi #04',
-      subtitle: 'Daun Sempurna',
-      linkLabel: 'Lihat',
-    ),
-  ),
-  const ActivityLog(
-    category: ActivityCategory.irrigation,
-    icon: Icons.water_drop_outlined,
-    badge: 'Irigasi Tetes Presisi',
-    time: '06:30 WIB • Hari ini',
-    title: 'Penyiraman Pagi Selesai',
-    description:
-        'Volume 1.5 L/m² dikombinasikan sensor lengas tanah 69% → 78% '
-        'kapasitas lapang. Cuaca sejuk 23°C. Mode adaptif cuaca aktif.',
-    stats: [
-      StatItem(Icons.thermostat_outlined, '23°C'),
-      StatItem(Icons.water_outlined, 'Lengas 74%'),
-      StatItem(Icons.bolt_rounded, 'Otomatis'),
-    ],
-  ),
-  const ActivityLog(
-    category: ActivityCategory.alert,
-    icon: Icons.warning_amber_rounded,
-    badge: 'Diagnosa AI: Perlu Tindakan',
-    time: '26 Okt • 10:15 WIB',
-    title: 'Penyakit Terdeteksi: Bercak Daun Cercospora',
-    description:
-        'Gejala bercak frogeye leaf spot ~18% area daun. Status: '
-        'dilakukan pemangkasan daun bawah & isolasi 4 tanaman terdampak.',
-    action: ActionResult(
-      title: 'Lihat Rekomendasi Penanganan',
-      subtitle: 'Pemangkasan & isolasi 4 tanaman terdampak',
-      linkLabel: 'Buka',
-    ),
-  ),
-  const ActivityLog(
-    category: ActivityCategory.fertilizer,
-    icon: Icons.eco_outlined,
-    badge: 'Pemupukan Terjadwal (Interval 7 Hari)',
-    time: '24 Okt • 07:30 WIB',
-    title: 'Aplikasi Nutrisi NPK 16-16-16 + Kalsium Nitrat',
-    description:
-        'Dosis kocor 5 gram/tanaman (250 ml larutan/lubang mulsa). '
-        'Pelaksana: Pak Budi (Manual). Tanaman merespons baik tanpa '
-        'gejala defisiensi kalsium.',
-    stats: [
-      StatItem(Icons.person_outline_rounded, 'Operator: Pak Budi'),
-      StatItem(Icons.water_drop_outlined, '250 ml/Tanaman'),
-    ],
-  ),
-  const ActivityLog(
-    category: ActivityCategory.irrigation,
-    icon: Icons.search_rounded,
-    badge: 'Diagnosa Scan Rutin',
-    time: '22 Okt • 14:10 WIB',
-    title: 'Pemeriksaan Buah Cabai Rawit',
-    description:
-        'Bebas antraknosa (Colletotrichum), permukaan tekstur & warna '
-        'buah mulai berubah oranye-merah normal.',
-    photo: PhotoResult(
-      caption: 'Cluster Buah #12',
-      subtitle: 'Daun A + Buah 6',
-      linkLabel: 'Arsip',
-    ),
-  ),
-  const ActivityLog(
-    category: ActivityCategory.scan,
-    icon: Icons.spa_outlined,
-    badge: 'Diagnosa Scan Buah',
-    time: '20 Okt • 09:12 WIB',
-    title: 'Buah Cabai Berkembang Normal',
-    description:
-        'Ukuran buah seragam, warna hijau mengilap, dan tidak ditemukan '
-        'gejala antraknosa pada 12 sampel buah dari baris 2–4.',
-    stats: [
-      StatItem(Icons.thermostat_outlined, '26°C'),
-      StatItem(Icons.verified_outlined, '12 Sampel'),
-      StatItem(Icons.check_circle_outline, 'Grade A'),
-    ],
-  ),
-  const ActivityLog(
-    category: ActivityCategory.fertilizer,
-    icon: Icons.compost_outlined,
-    badge: 'Pemupukan Selesai',
-    time: '17 Okt • 07:15 WIB',
-    title: 'Aplikasi Kalsium-Boron Daun',
-    description:
-        'Penyemprotan nutrisi mikro dilakukan pada pagi hari saat angin '
-        'tenang. Daun merespons baik tanpa tanda terbakar atau keriting.',
-    action: ActionResult(
-      title: 'Perawatan Selesai',
-      subtitle: 'Kalsium-Boron • 2 ml/L',
-      linkLabel: 'Detail',
-    ),
-  ),
-];
+String _formatActivityTime(Object? value) {
+  final raw = value?.toString();
+  final date = DateTime.tryParse(raw ?? '');
+  if (date == null) {
+    return raw != null && raw.isNotEmpty ? raw : 'Waktu tidak tersedia';
+  }
+
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'Mei',
+    'Jun',
+    'Jul',
+    'Agu',
+    'Sep',
+    'Okt',
+    'Nov',
+    'Des',
+  ];
+  final local = date.toLocal();
+  final hour = local.hour.toString().padLeft(2, '0');
+  final minute = local.minute.toString().padLeft(2, '0');
+  return '${local.day} ${months[local.month - 1]} ${local.year} • $hour:$minute';
+}

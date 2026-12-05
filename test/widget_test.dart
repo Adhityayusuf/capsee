@@ -43,8 +43,8 @@ void main() {
       ),
     );
     // Tab awal detail lahan adalah Riwayat.
-    expect(find.text('Kronologi Aktivitas'), findsOneWidget);
-    expect(find.text('Sensor Realtime'), findsOneWidget);
+    expect(find.text('Riwayat belum dapat dimuat'), findsOneWidget);
+    expect(find.text('Tanaman Sehat & Bebas Hama'), findsNothing);
 
     await tester.tap(find.text('Jadwal'));
     await tester.pump();
