@@ -509,7 +509,7 @@ class _AkunScreenState extends State<AkunScreen> {
   PreferredSizeWidget _buildAppBar() {
     final canPop = Navigator.of(context).canPop();
     return PreferredSize(
-      preferredSize: Size.fromHeight(AppText.scaledSize(context, 58)),
+      preferredSize: Size.fromHeight(DashboardHeader.preferredHeight(context)),
       child: SafeArea(
         bottom: false,
         child: DashboardHeader(

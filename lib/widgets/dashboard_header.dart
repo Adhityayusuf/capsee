@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../core/app_text.dart';
@@ -15,6 +17,9 @@ class DashboardHeader extends StatelessWidget {
     this.actions = const [],
     this.onBack,
   });
+
+  static double preferredHeight(BuildContext context) =>
+      math.max(54, AppText.scaledSize(context, 58));
 
   @override
   Widget build(BuildContext context) {
@@ -44,7 +49,10 @@ class DashboardHeader extends StatelessWidget {
                   style: AppText.subtitle(
                     context,
                     color: p.title,
-                  ).copyWith(fontSize: 17, fontWeight: FontWeight.w800),
+                  ).copyWith(
+                    fontSize: AppText.scaledSize(context, 17),
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
                 Text(
                   title,

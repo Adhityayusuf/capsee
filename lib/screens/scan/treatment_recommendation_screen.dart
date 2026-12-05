@@ -145,7 +145,7 @@ class _TreatmentRecommendationScreenState
   PreferredSizeWidget _buildAppBar() {
     final p = context.palette;
     return PreferredSize(
-      preferredSize: const Size.fromHeight(54),
+      preferredSize: Size.fromHeight(DashboardHeader.preferredHeight(context)),
       child: SafeArea(
         bottom: false,
         child: DashboardHeader(
