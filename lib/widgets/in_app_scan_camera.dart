@@ -29,7 +29,7 @@ class InAppScanCamera extends StatefulWidget {
 
   const InAppScanCamera({
     super.key,
-    this.initialBagianTanaman = 'buah',
+    this.initialBagianTanaman = 'otomatis',
     required this.onConfirmed,
     required this.onClose,
   });
@@ -46,7 +46,7 @@ class _InAppScanCameraState extends State<InAppScanCamera>
   bool _initializing = true;
   bool _busy = false;
   bool _showScanFrame = true;
-  String _bagianTanaman = 'buah';
+  String _bagianTanaman = 'otomatis';
   double _minZoom = 1;
   double _maxZoom = 1;
   double _zoom = 1;
@@ -59,7 +59,11 @@ class _InAppScanCameraState extends State<InAppScanCamera>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _bagianTanaman = widget.initialBagianTanaman == 'daun' ? 'daun' : 'buah';
+    _bagianTanaman = switch (widget.initialBagianTanaman) {
+      'daun' => 'daun',
+      'buah' => 'buah',
+      _ => 'otomatis',
+    };
     _initializeCamera();
   }
 
@@ -582,8 +586,9 @@ class _InAppScanCameraState extends State<InAppScanCamera>
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _partChoice(context, 'buah', 'Buah'),
+          _partChoice(context, 'otomatis', 'Auto'),
           _partChoice(context, 'daun', 'Daun'),
+          _partChoice(context, 'buah', 'Buah'),
         ],
       ),
     );
@@ -595,7 +600,7 @@ class _InAppScanCameraState extends State<InAppScanCamera>
       onTap: _busy ? null : () => setState(() => _bagianTanaman = value),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 7),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         decoration: BoxDecoration(
           color: selected ? Colors.white : Colors.transparent,
           borderRadius: BorderRadius.circular(AppSpace.radiusPill),

@@ -1,5 +1,6 @@
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../core/app_text.dart';
 import '../../core/app_theme.dart';
@@ -39,6 +40,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   bool _isLoading = true;
   bool _isSaving = false;
+  String _fotoUrl = '';
 
   @override
   void initState() {
@@ -59,6 +61,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       _nameController.text = (profil['nama'] ?? '').toString();
       _emailController.text = (profil['email'] ?? '').toString();
       _phoneController.text = (profil['nomor_hp'] ?? '').toString();
+      _fotoUrl = (profil['foto_url'] ?? '').toString();
       final provAwal = (profil['provinsi'] ?? '').toString();
       final kotaAwal = (profil['kota'] ?? '').toString();
       final kecAwal = (profil['kecamatan'] ?? '').toString();
@@ -181,8 +184,26 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     }
   }
 
-  String? _validatePhone(String? value) {
-    final raw = (value ?? '').trim();
+  Future<void> _pilihFotoProfil() async {
+    final picker = ImagePicker();
+    final file = await picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 85,
+      maxWidth: 800,
+    );
+    if (file == null) return;
+    try {
+      final updated = await uploadFotoProfil(file.path);
+      if (!mounted) return;
+      setState(() => _fotoUrl = (updated['foto_url'] ?? '').toString());
+      showSuccessPopup(context, 'Foto profil berhasil diperbarui.');
+    } catch (e) {
+      if (!mounted) return;
+      showErrorPopup(context, 'Gagal mengunggah foto: ${pesanError(e)}');
+    }
+  }
+
+  String? _validatePhone(String? value) {    final raw = (value ?? '').trim();
     if (raw.isEmpty) return 'Nomor HP wajib diisi';
     final digits = raw.replaceAll(RegExp(r'[^0-9]'), '');
     if (digits.length < 9 || digits.length > 15) return 'Nomor tidak valid';
@@ -272,12 +293,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       backgroundColor: p.background,
       extendBodyBehindAppBar: true, // Agar efek BackdropFilter ImageFilter terasa
       appBar: PreferredSize(
-        preferredSize: const Size.fromHeight(60),
+        preferredSize: Size.fromHeight(AppText.scaledSize(context, 60)),
         child: ClipRect(
           // PENGGUNAAN ImageFilter DARI dart:ui
           child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
             child: AppBar(
+              toolbarHeight: AppText.scaledSize(context, 60),
               backgroundColor: p.surface.withValues(alpha: 0.85),
               elevation: 0.5,
               scrolledUnderElevation: 0,
@@ -317,20 +339,51 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 const SizedBox(height: 12),
-                // AVATAR (inisial — upload foto belum didukung backend)
-                CircleAvatar(
-                  radius: 56,
-                  backgroundColor: p.accentSoft,
-                  child: Text(
-                    _inisial,
-                    style: AppText.display(context, color: p.onAccentSoft)
-                        .copyWith(fontSize: 40),
+                // AVATAR — bisa diganti dari galeri.
+                GestureDetector(
+                  onTap: _pilihFotoProfil,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      CircleAvatar(
+                        radius: 56,
+                        backgroundColor: p.accentSoft,
+                        backgroundImage: _fotoUrl.isNotEmpty
+                            ? NetworkImage(_fotoUrl)
+                            : null,
+                        child: _fotoUrl.isEmpty
+                            ? Text(
+                                _inisial,
+                                style: AppText.display(context,
+                                        color: p.onAccentSoft)
+                                    .copyWith(fontSize: 40),
+                              )
+                            : null,
+                      ),
+                      Positioned(
+                        bottom: 0,
+                        right: 0,
+                        child: Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: p.primary,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: p.surface, width: 2),
+                          ),
+                          child: Icon(Icons.photo_camera,
+                              size: 18, color: p.onPrimary),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 10),
                 Text(_nameController.text.trim().isEmpty
                     ? 'Foto Profil'
                     : _nameController.text.trim()),
+                Text('Ketuk foto untuk mengganti dari galeri',
+                    style: AppText.caption(context)),
                 const SizedBox(height: 24),
 
                 // FIELD NAMA
@@ -576,7 +629,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }) {
     final p = context.palette;
     return Container(
-      height: 54,
+      constraints: const BoxConstraints(minHeight: 54),
       decoration: BoxDecoration(
         color: p.surface,
         borderRadius: BorderRadius.circular(AppSpace.radiusTile),
@@ -617,8 +670,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           onTap: enabled ? onTap : null,
           borderRadius: BorderRadius.circular(AppSpace.radiusTile),
           child: Container(
-            height: 54,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            constraints: const BoxConstraints(minHeight: 54),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
               color: p.surface,
               borderRadius: BorderRadius.circular(AppSpace.radiusTile),
@@ -671,72 +724,76 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final picked = await showDialog<Wilayah>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setD) => AlertDialog(
-          title: Text('Pilih $label', style: AppText.title(ctx)),
-          content: SizedBox(
-            width: double.maxFinite,
-            height: 420,
-            child: Column(
-              children: [
-                TextField(
-                  controller: query,
-                  autofocus: true,
-                  decoration: InputDecoration(
-                    hintText: 'Cari $label...',
-                    prefixIcon: const Icon(Icons.search),
-                    border: const OutlineInputBorder(),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
+        builder: (ctx, setD) {
+          final tinggiLayar = MediaQuery.sizeOf(ctx).height;
+          final tinggiDialog = (tinggiLayar * 0.6).clamp(260.0, 520.0);
+          return AlertDialog(
+            title: Text('Pilih $label', style: AppText.title(ctx)),
+            contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+            content: SizedBox(
+              width: double.maxFinite,
+              height: tinggiDialog,
+              child: Column(
+                children: [
+                  TextField(
+                    controller: query,
+                    autofocus: true,
+                    decoration: InputDecoration(
+                      hintText: 'Cari $label...',
+                      prefixIcon: const Icon(Icons.search),
+                      border: const OutlineInputBorder(),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
                     ),
+                    onChanged: (q) => setD(() {
+                      final s = q.trim().toLowerCase();
+                      filtered = s.isEmpty
+                          ? items
+                          : items
+                              .where((w) =>
+                                  w.name.toLowerCase().contains(s))
+                              .toList();
+                    }),
                   ),
-                  onChanged: (q) => setD(() {
-                    final s = q.trim().toLowerCase();
-                    filtered = s.isEmpty
-                        ? items
-                        : items
-                            .where((w) =>
-                                w.name.toLowerCase().contains(s))
-                            .toList();
-                  }),
-                ),
-                const SizedBox(height: 8),
-                Expanded(
-                  child: filtered.isEmpty
-                      ? Center(
-                          child: Text(
-                            'Tidak ditemukan.',
-                            style: AppText.bodySm(ctx),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: filtered.isEmpty
+                        ? Center(
+                            child: Text(
+                              'Tidak ditemukan.',
+                              style: AppText.bodySm(ctx),
+                            ),
+                          )
+                        : ListView.separated(
+                            itemCount: filtered.length,
+                            separatorBuilder: (_, _) =>
+                                const Divider(height: 1),
+                            itemBuilder: (_, i) {
+                              final w = filtered[i];
+                              return ListTile(
+                                dense: true,
+                                title: Text(
+                                  w.name,
+                                  style: AppText.body(ctx),
+                                ),
+                                onTap: () => Navigator.of(ctx).pop(w),
+                              );
+                            },
                           ),
-                        )
-                      : ListView.separated(
-                          shrinkWrap: true,
-                          itemCount: filtered.length,
-                          separatorBuilder: (_, _) =>
-                              const Divider(height: 1),
-                          itemBuilder: (_, i) {
-                            final w = filtered[i];
-                            return ListTile(
-                              dense: true,
-                              title: Text(
-                                w.name,
-                                style: AppText.body(ctx),
-                              ),
-                              onTap: () => Navigator.of(ctx).pop(w),
-                            );
-                          },
-                        ),
-                ),
-              ],
+                  ),
+                ],
+              ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Batal'),
-            ),
-          ],
-        ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Batal'),
+              ),
+            ],
+          );
+        },
       ),
     );
     query.dispose();
@@ -779,7 +836,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         ),
         const SizedBox(height: 6),
         Container(
-          height: 54,
+          constraints: const BoxConstraints(minHeight: 54),
           decoration: BoxDecoration(
             color: p.surface,
             borderRadius: BorderRadius.circular(AppSpace.radiusTile),

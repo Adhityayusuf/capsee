@@ -17,12 +17,14 @@ class HasilScanTidakSehatPage extends StatelessWidget {
     return Scaffold(
       backgroundColor: dashboardBackgroundColor(context),
       appBar: PreferredSize(
-        preferredSize: Size.fromHeight(DashboardHeader.preferredHeight(context)),
+        preferredSize: Size.fromHeight(capseeHeaderHeight(context)),
         child: SafeArea(
           bottom: false,
           child: DashboardHeader(
             title: 'Hasil Scan',
-            onBack: () => Navigator.pop(context),
+            onBack: () {
+              if (Navigator.of(context).canPop()) Navigator.pop(context);
+            },
           ),
         ),
       ),
@@ -33,6 +35,7 @@ class HasilScanTidakSehatPage extends StatelessWidget {
           AppSpace.page,
           32,
         ),
+        clipBehavior: Clip.antiAlias,
         child: Column(
           children: [
             _diagnosisHero(context, p),
@@ -378,7 +381,9 @@ class HasilScanTidakSehatPage extends StatelessWidget {
         SizedBox(
           width: double.infinity,
           child: OutlinedButton.icon(
-            onPressed: () => Navigator.maybePop(context),
+            onPressed: () {
+              if (Navigator.of(context).canPop()) Navigator.maybePop(context);
+            },
             icon: Icon(Icons.photo_camera, color: p.accent),
             label: const Text('Pindai Daun Lain'),
           ),

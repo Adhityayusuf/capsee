@@ -3,6 +3,9 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 import 'package:showcaseview/showcaseview.dart';
 
 import '../../core/app_text.dart';
@@ -10,8 +13,8 @@ import '../../core/app_theme.dart';
 import '../../core/ml/chili_object_validator.dart';
 import '../../core/ml/fruit_detector.dart';
 import '../../core/ml/image_quality_validator.dart';
-import '../../core/ml/inference_result.dart';
 import '../../core/ml/leaf_detector.dart';
+import '../../core/ml/model_config.dart';
 import '../../core/ml/model_loader.dart';
 import '../../models/activity_log.dart';
 import '../../models/land_data.dart';
@@ -62,14 +65,14 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
   bool _bagianLocked = false;
   XFile? _selectedImage;
   Uint8List? _selectedImageBytes;
-  String _bagianTanaman = 'buah';
+  String _bagianTanaman = 'otomatis';
   String? _hasilStatusModel;
   String? _hasilLabelModel;
   double? _hasilSkorModel;
   String _selectedPetak = 'A';
   final TextEditingController _catatanController = TextEditingController();
   final PageController _bagianController = PageController(
-    initialPage: 1,
+    initialPage: 0,
     viewportFraction: 0.88,
   );
   Map<String, dynamic>? _scanResult;
@@ -91,7 +94,7 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
     _tabIndex = widget.initialTab.clamp(0, 2).toInt();
     _cameraOpen = _tabIndex == 0;
     _loadCuaca();
-    if (_tabIndex == 2) _loadRiwayat();
+    if (_tabIndex == 2) _loadRiwayat(showLoading: true);
     _scheduleDetailTour();
   }
 
@@ -342,12 +345,45 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _bagianController.jumpToPage(_bagianTanaman == 'daun' ? 0 : 1);
+      _bagianController.jumpToPage(_bagianPageIndex(_bagianTanaman));
     });
   }
 
   void _closeScanCamera() {
     if (mounted) setState(() => _cameraOpen = false);
+  }
+
+  int _bagianPageIndex(String bagian) => switch (bagian) {
+    'daun' => 1,
+    'buah' => 2,
+    _ => 0,
+  };
+
+  String _bagianFromPage(int index) => switch (index) {
+    1 => 'daun',
+    2 => 'buah',
+    _ => 'otomatis',
+  };
+
+  /// Jalankan kedua model lalu pilih yang paling yakin.
+  ///
+  /// Ini mencegah daun diproses oleh model buah (atau sebaliknya) ketika
+  /// pengguna tidak sempat mengubah pilihan bagian tanaman.
+  Future<_AutoDetectResult?> _deteksiOtomatis(Uint8List bytes) async {
+    final hasilDaun = await LeafDetector().detect(bytes);
+    final hasilBuah = await FruitDetector().detect(bytes);
+
+    final skorDaun = hasilDaun.topDetection?.confidence ?? 0.0;
+    final skorBuah = hasilBuah.topDetection?.confidence ?? 0.0;
+
+    if (skorDaun < ModelConfig.autoDetectMinConfidence &&
+        skorBuah < ModelConfig.autoDetectMinConfidence) {
+      return null;
+    }
+
+    return skorDaun >= skorBuah
+        ? _AutoDetectResult('daun')
+        : _AutoDetectResult('buah');
   }
 
   Future<bool> _simpanHasilScan() async {
@@ -398,7 +434,7 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
       return;
     }
 
-    final bagian = _bagianTanaman;
+    final pilihanBagian = _bagianTanaman;
     final bytes = _selectedImageBytes;
     if (bytes == null) {
       _showError('Gagal membaca file gambar.');
@@ -429,14 +465,15 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
 
       // ── 2. Validasi objek cabai (stub – siap diintegrasikan) ─────────────
       final chiValidator = const ChiliObjectValidator();
-      final chiResult = await chiValidator.validate(bytes, bagian);
+      final bagianValidasi = pilihanBagian == 'buah' ? 'buah' : 'daun';
+      final chiResult = await chiValidator.validate(bytes, bagianValidasi);
       if (!chiResult.isValid) {
         if (!mounted) return;
         setState(() => _isAnalyzing = false);
         await Navigator.of(context).push(
           MaterialPageRoute(
             builder: (_) => ScanValidasiGagalScreen(
-              kind: bagian == 'daun'
+              kind: bagianValidasi == 'daun'
                   ? ScanProblemKind.invalidLeaf
                   : ScanProblemKind.invalidFruit,
               customMessage: chiResult.reason,
@@ -448,16 +485,58 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
         return;
       }
 
-      // ── 3a. Inferensi model daun (MobileNetV2) ──────────────────────────
+      // ── 3a. Deteksi otomatis & inferensi model daun ──────────────────────
+      String bagian = pilihanBagian;
+
+      if (pilihanBagian == 'otomatis') {
+        final otomatis = await _deteksiOtomatis(bytes);
+        if (otomatis == null) {
+          if (!mounted) return;
+          setState(() => _isAnalyzing = false);
+          await Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => ScanValidasiGagalScreen(
+                kind: ScanProblemKind.invalidLeaf,
+                customMessage:
+                    'Belum ditemukan objek daun atau buah cabai yang dapat '
+                    'dikenali. Pilih bagian tanaman secara manual atau ambil '
+                    'gambar ulang dengan objek yang lebih jelas.',
+                onAmbilUlang: _openScanCamera,
+                onPilihLain: () => _pickFromGallery(),
+              ),
+            ),
+          );
+          return;
+        }
+        bagian = otomatis.bagian;
+        if (mounted) {
+          setState(() {
+            _bagianTanaman = bagian;
+            _bagianLocked = true;
+          });
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              _bagianController.jumpToPage(_bagianPageIndex(bagian));
+            }
+          });
+        }
+      }
+
+      // ── 3. Inferensi model daun (YOLOv5n) ──────────────────────────────
       if (bagian == 'daun') {
-        final classifier = LeafClassifier();
-        final leafResult = await classifier.classify(bytes);
+        final detector = LeafDetector();
+        final leafResult = await detector.detect(bytes);
         if (!mounted) return;
         setState(() {
           _isAnalyzing = false;
           _hasilStatusModel = leafResult.isHealthy ? 'sehat' : 'tidak_sehat';
-          _hasilLabelModel = leafResult.className;
-          _hasilSkorModel = leafResult.confidencePercent;
+          _hasilLabelModel = leafResult.detections
+              .map((d) => d.className)
+              .toSet()
+              .join(', ');
+          _hasilSkorModel = leafResult.detections
+              .map((detection) => detection.confidencePercent)
+              .reduce((a, b) => a > b ? a : b);
         });
 
         final saved = await Navigator.of(context).push<bool>(
@@ -465,6 +544,8 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
             builder: (_) => ScanDaunResultScreen(
               imageBytes: bytes,
               result: leafResult,
+              imageWidth: leafResult.imageWidth,
+              imageHeight: leafResult.imageHeight,
               onScanUlang: _openScanCamera,
               onSimpan: _simpanHasilScan,
             ),
@@ -483,23 +564,16 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
 
       // ── 3b. Inferensi model buah (YOLOv5n) ──────────────────────────────
       if (bagian == 'buah') {
-        // Ambil dimensi gambar asli untuk mapping bounding box
-        final decodedImg = img_lib.decodeImage(bytes);
-        final origW = decodedImg?.width.toDouble() ?? 320.0;
-        final origH = decodedImg?.height.toDouble() ?? 320.0;
-
         final detector = FruitDetector();
         final fruitResult = await detector.detect(bytes);
         if (!mounted) return;
         setState(() => _isAnalyzing = false);
 
-        final problemKind = isLeaf
-            ? ScanProblemKind.invalidLeaf
-            : ScanProblemKind.invalidFruit;
-        final objectLabel = isLeaf ? 'daun cabai' : 'buah cabai';
+        final problemKind = ScanProblemKind.invalidFruit;
+        final objectLabel = 'buah cabai';
 
         // Jika tidak ada deteksi sama sekali, navigasi ke screen gagal
-        if (yoloResult.isEmpty) {
+        if (fruitResult.isEmpty) {
           await Navigator.of(context).push(
             MaterialPageRoute(
               builder: (_) => ScanValidasiGagalScreen(
@@ -516,7 +590,7 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
         }
 
         // Gerbang plausibilitas opsional (nonaktif secara default).
-        final topConfidence = yoloResult.detections
+        final topConfidence = fruitResult.detections
             .map((d) => d.confidence)
             .reduce(math.max);
         final plausibility = chiValidator.evaluateConfidence(
@@ -537,38 +611,29 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
           return;
         }
 
-        final labels = yoloResult.detections
-            .map((detection) => detection.className)
-            .toSet()
-            .join(', ');
         setState(() {
           _isAnalyzing = false;
-          _hasilStatusModel = yoloResult.isHealthy ? 'sehat' : 'tidak_sehat';
-          _hasilLabelModel = labels;
-          _hasilSkorModel = yoloResult.detections
+          _hasilStatusModel =
+              fruitResult.isHealthy ? 'sehat' : 'tidak_sehat';
+          _hasilLabelModel = fruitResult.detections
+              .map((detection) => detection.className)
+              .toSet()
+              .join(', ');
+          _hasilSkorModel = fruitResult.detections
               .map((detection) => detection.confidencePercent)
               .reduce((a, b) => a > b ? a : b);
         });
 
         final saved = await Navigator.of(context).push<bool>(
           MaterialPageRoute(
-            builder: (_) => isLeaf
-                ? ScanDaunResultScreen(
-                    imageBytes: bytes,
-                    result: yoloResult,
-                    imageWidth: yoloResult.imageWidth,
-                    imageHeight: yoloResult.imageHeight,
-                    onScanUlang: _openScanCamera,
-                    onSimpan: _simpanHasilScan,
-                  )
-                : ScanBuahResultScreen(
-                    imageBytes: bytes,
-                    result: yoloResult,
-                    imageWidth: yoloResult.imageWidth,
-                    imageHeight: yoloResult.imageHeight,
-                    onScanUlang: _openScanCamera,
-                    onSimpan: _simpanHasilScan,
-                  ),
+            builder: (_) => ScanBuahResultScreen(
+              imageBytes: bytes,
+              result: fruitResult,
+              imageWidth: fruitResult.imageWidth,
+              imageHeight: fruitResult.imageHeight,
+              onScanUlang: _openScanCamera,
+              onSimpan: _simpanHasilScan,
+            ),
           ),
         );
         if (saved == true && mounted) {
@@ -677,7 +742,10 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
           Expanded(
             child: switch (_tabIndex) {
               0 => _buildScanTab(),
-              1 => TabJadwal(idLahan: _land.id ?? ''),
+              1 => TabJadwal(
+                  idLahan: _land.id ?? '',
+                  onDataChanged: () => _loadRiwayat(showLoading: true),
+                ),
               _ => _buildRiwayatTab(),
             },
           ),
@@ -801,7 +869,8 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
           Text('Keterangan Pemeriksaan', style: AppText.subtitle(context)),
           const SizedBox(height: 4),
           Text(
-            'Geser pilihan bagian tanaman, lalu tentukan petak yang diperiksa.',
+            'Pilih Otomatis agar Capsee menentukan daun/buah sendiri, '
+            'atau geser untuk memilih manual.',
             style: AppText.bodySm(context),
           ),
           const SizedBox(height: 14),
@@ -815,7 +884,7 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
                 controller: _bagianController,
                 onPageChanged: (index) {
                   if (_bagianLocked) return;
-                  final bagian = index == 0 ? 'daun' : 'buah';
+                  final bagian = _bagianFromPage(index);
                   setState(() {
                     _bagianTanaman = bagian;
                     _scanResult = null;
@@ -823,6 +892,13 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
                   });
                 },
                 children: [
+                  _plantPartSlide(
+                    icon: Icons.auto_awesome_outlined,
+                    title: 'Otomatis',
+                    description:
+                        'Capsee memilih model daun atau buah yang paling yakin.',
+                    selected: _bagianTanaman == 'otomatis',
+                  ),
                   _plantPartSlide(
                     icon: Icons.eco_outlined,
                     title: 'Daun',
@@ -842,9 +918,11 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
           const SizedBox(height: 6),
           Center(
             child: Text(
-              _bagianTanaman == 'daun'
-                  ? '1 / 2  •  Geser untuk memilih buah'
-                  : '2 / 2  •  Geser untuk memilih daun',
+              switch (_bagianTanaman) {
+                'daun' => '2 / 3  •  Geser untuk memilih buah',
+                'buah' => '3 / 3  •  Geser untuk memilih otomatis',
+                _ => '1 / 3  •  Bagian tanaman dideteksi otomatis',
+              },
               style: AppText.caption(context, color: p.hint),
             ),
           ),
@@ -1093,7 +1171,14 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
           const SizedBox(height: 14),
           Text('Keterangan Scan', style: AppText.body(context)),
           const SizedBox(height: 8),
-          _scanInfoRow('Bagian tanaman', bagian == 'daun' ? 'Daun' : 'Buah'),
+          _scanInfoRow(
+            'Bagian tanaman',
+            switch (bagian) {
+              'daun' => 'Daun',
+              'buah' => 'Buah',
+              _ => 'Otomatis',
+            },
+          ),
           _scanInfoRow('Petak', 'Petak $petak'),
           _scanInfoRow(
             'Catatan',
@@ -1796,15 +1881,12 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
   Widget _buildBottomActions() {
     final p = context.palette;
     return SizedBox(
-      height: 50,
+      height: AppText.scaledSize(context, 50),
       width: double.infinity,
       child: OutlinedButton.icon(
-        onPressed: () {
-          // TODO: proses ekspor log ke PDF/Excel
-          _showTodo('Ekspor Log belum dibuat');
-        },
+        onPressed: _eksporLogPdf,
         icon: const Icon(Icons.ios_share_rounded, size: 18),
-        label: Text('Ekspor Log', style: AppText.subtitle(context)),
+        label: Text('Ekspor Log (PDF)', style: AppText.subtitle(context)),
         style: OutlinedButton.styleFrom(
           foregroundColor: p.title,
           side: BorderSide(color: p.border),
@@ -1814,6 +1896,106 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _eksporLogPdf() async {
+    if (_activityLogs.isEmpty) {
+      _showTodo('Belum ada log aktivitas untuk diekspor.');
+      return;
+    }
+    try {
+      final doc = pw.Document();
+      final sekarang = DateTime.now();
+      String dua(int n) => n.toString().padLeft(2, '0');
+      final waktuEkspor =
+          '${dua(sekarang.day)}/${dua(sekarang.month)}/${sekarang.year} '
+          '${dua(sekarang.hour)}:${dua(sekarang.minute)}';
+
+      doc.addPage(
+        pw.MultiPage(
+          pageFormat: PdfPageFormat.a4,
+          margin: const pw.EdgeInsets.all(32),
+          build: (context) => [
+            pw.Text(
+              'Riwayat Aktivitas Lahan',
+              style: pw.TextStyle(
+                fontSize: 20,
+                fontWeight: pw.FontWeight.bold,
+                color: PdfColors.green800,
+              ),
+            ),
+            pw.SizedBox(height: 4),
+            pw.Text(
+              '${_land.name} • ${_land.district}, ${_land.city}, ${_land.province}',
+              style: const pw.TextStyle(fontSize: 11),
+            ),
+            pw.Text(
+              'Diekspor: $waktuEkspor',
+              style: const pw.TextStyle(
+                fontSize: 9,
+                color: PdfColors.grey700,
+              ),
+            ),
+            pw.SizedBox(height: 12),
+            pw.Divider(color: PdfColors.green200),
+            pw.SizedBox(height: 8),
+            for (final log in _activityLogs)
+              pw.Container(
+                margin: const pw.EdgeInsets.only(bottom: 12),
+                padding: const pw.EdgeInsets.all(10),
+                decoration: pw.BoxDecoration(
+                  border: pw.Border.all(color: PdfColors.grey300),
+                  borderRadius: pw.BorderRadius.circular(6),
+                ),
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text(
+                      '${log.badge} • ${log.time}',
+                      style: const pw.TextStyle(
+                        fontSize: 9,
+                        color: PdfColors.grey700,
+                      ),
+                    ),
+                    pw.SizedBox(height: 3),
+                    pw.Text(
+                      log.title,
+                      style: pw.TextStyle(
+                        fontSize: 12,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
+                    ),
+                    pw.SizedBox(height: 3),
+                    pw.Text(
+                      log.description,
+                      style: const pw.TextStyle(fontSize: 10),
+                    ),
+                  ],
+                ),
+              ),
+            pw.SizedBox(height: 8),
+            pw.Text(
+              'Dibuat otomatis oleh aplikasi Capsee.',
+              style: const pw.TextStyle(
+                fontSize: 8,
+                color: PdfColors.grey600,
+              ),
+            ),
+          ],
+        ),
+      );
+
+      final bytes = await doc.save();
+      await Printing.sharePdf(
+        bytes: bytes,
+        filename:
+            'riwayat_${_land.name.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_')}_'
+            '${sekarang.millisecondsSinceEpoch}.pdf',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      _showError('Gagal membuat PDF: ${pesanError(e)}');
+    }
   }
 
   Widget _buildFooterNote() {
@@ -2104,4 +2286,11 @@ class _ActionRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Hasil pemilihan model otomatis: bagian tanaman.
+class _AutoDetectResult {
+  final String bagian;
+
+  const _AutoDetectResult(this.bagian);
 }

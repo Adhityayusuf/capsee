@@ -15,8 +15,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../core/app_info.dart';
 import '../../core/app_text.dart';
 import '../../core/app_theme.dart';
+import '../../widgets/dashboard_header.dart';
 import '../../widgets/ui_kit.dart';
 
 TextStyle _ts(
@@ -149,7 +151,7 @@ class _PrivasiScreenState extends State<PrivasiScreen> {
   // ───────── AppBar ─────────
   PreferredSizeWidget _buildAppBar(BuildContext context) {
     return PreferredSize(
-      preferredSize: const Size.fromHeight(56),
+      preferredSize: Size.fromHeight(capseeHeaderHeight(context, base: 56)),
       child: Container(
         decoration: BoxDecoration(
           color: context.palette.surface.withValues(alpha: 0.95),
@@ -164,7 +166,7 @@ class _PrivasiScreenState extends State<PrivasiScreen> {
         child: SafeArea(
           bottom: false,
           child: SizedBox(
-            height: 56,
+            height: capseeHeaderHeight(context, base: 56),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: Row(
@@ -204,15 +206,17 @@ class _PrivasiScreenState extends State<PrivasiScreen> {
 
   // ───────── Chip metadata ─────────
   Widget _buildMetaChips() {
-    return const Wrap(
+    return Wrap(
       spacing: 8,
       runSpacing: 8,
       children: [
-        StatusBadge(label: 'Versi Dokumen: 2.1.0', kind: BadgeKind.success),
         StatusBadge(
-          label: 'Terakhir diperbarui: 18 Mei 2024',
-          kind: BadgeKind.info,
+          label: 'Versi Dokumen: ${AppInfo.version}',
+          kind: BadgeKind.success,
         ),
+        const StatusBadge(
+            label: 'Terakhir diperbarui: 3 Desember 2026',
+            kind: BadgeKind.info),
       ],
     );
   }
@@ -273,7 +277,7 @@ class _PrivasiScreenState extends State<PrivasiScreen> {
   // ───────── Navigator bagian ─────────
   Widget _buildNavPills() {
     return SizedBox(
-      height: 34,
+      height: AppText.scaledSize(context, 36).clamp(36.0, 56.0).toDouble(),
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         clipBehavior: Clip.none,

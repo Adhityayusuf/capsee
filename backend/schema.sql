@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS pengguna (
   provinsi VARCHAR,
   kota VARCHAR,
   kecamatan VARCHAR,
+  foto_url TEXT,
   kata_sandi_hash TEXT,
   google_id VARCHAR UNIQUE,
   dibuat_pada TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -168,7 +169,7 @@ CREATE TABLE IF NOT EXISTS notifikasi (
   id_pengguna UUID NOT NULL REFERENCES pengguna(id) ON DELETE CASCADE,
   id_lahan UUID REFERENCES lahan(id) ON DELETE CASCADE,
   jenis VARCHAR NOT NULL
-    CHECK (jenis IN ('siram', 'pupuk', 'scan_ulang', 'cuaca')),
+    CHECK (jenis IN ('siram', 'pupuk', 'scan_ulang', 'cuaca', 'kegiatan')),
   judul VARCHAR NOT NULL,
   pesan TEXT NOT NULL,
   sudah_dibaca BOOLEAN NOT NULL DEFAULT false,

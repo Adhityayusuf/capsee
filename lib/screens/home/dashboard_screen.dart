@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:showcaseview/showcaseview.dart';
 
 import '../../core/app_colors.dart';
@@ -82,7 +83,8 @@ class DashboardScreen extends StatefulWidget {
   State<DashboardScreen> createState() => _DashboardScreenState();
 }
 
-class _DashboardScreenState extends State<DashboardScreen> {
+class _DashboardScreenState extends State<DashboardScreen>
+    with WidgetsBindingObserver {
   int _tab = 0;
   List<ScanHistoryItem> _scanHistory = [];
   LandData? _activeScanLand;
@@ -103,12 +105,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
   final GlobalKey _accountTourKey = GlobalKey();
   final GlobalKey _bottomNavTourKey = GlobalKey();
   bool _dashboardTourScheduled = false;
+  bool _notifPopupScheduled = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     FeatureTour.register();
     _loadData();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      // Periksa lagi jadwal hari ini setelah aplikasi dibuka kembali.
+      _notifPopupScheduled = false;
+      _scheduleNotifPopup();
+    }
   }
 
   Future<void> _loadData() async {
@@ -132,35 +151,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         return;
       }
       final lahanList = await getDaftarLahan();
-      // Ambil riwayat scan dari SEMUA lahan (bukan list lokal kosong).
-      // Satu lahan gagal tidak menggagalkan yang lain.
-      final List<ScanHistoryItem> history = [];
-      for (final lahan in lahanList) {
-        final id = (lahan['id'] ?? '').toString();
-        if (id.isEmpty) continue;
-        try {
-          final riwayat = await getRiwayatScan(id);
-          for (final s in riwayat) {
-            final waktu =
-                DateTime.tryParse((s['dipindai_pada'] ?? '').toString()) ??
-                DateTime.now();
-            history.add(
-              ScanHistoryItem(
-                imagePath: '',
-                scannedAt: waktu,
-                idScan: (s['id'] ?? '').toString(),
-                idLahan: id,
-                urlGambar: (s['url_gambar'] ?? '').toString(),
-                statusHasil: (s['status_hasil'] ?? '').toString(),
-                labelHasil: (s['label_hasil'] ?? '').toString(),
-              ),
-            );
-          }
-        } catch (_) {
-          // Lewati lahan yang gagal dimuat, lanjut ke lahan berikut.
-        }
-      }
-      history.sort((a, b) => b.scannedAt.compareTo(a.scannedAt));
+      final history = await _muatRiwayatScanSemuaLahan(lahanList);
       if (mounted) {
         setState(() {
           _profil = profil;
@@ -201,7 +192,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
       }
       // Panduan baru dimulai setelah seluruh data (termasuk cuaca) selesai
       // dimuat, supaya setState pemuatan tidak membangun ulang overlay tour.
-      if (mounted) _scheduleDashboardTour();
+      if (mounted) {
+        _scheduleDashboardTour();
+        _scheduleNotifPopup();
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -234,18 +228,146 @@ class _DashboardScreenState extends State<DashboardScreen> {
           _dashboardTourScheduled = false;
           return;
         }
-        await FeatureTour.start(
+        final started = await FeatureTour.start(
           pageKey: 'dashboard',
           keys: [
             _weatherTourKey,
             _addLandTourKey,
-            _notificationTourKey,
-            _accountTourKey,
             _bottomNavTourKey,
           ],
         );
+        if (!started && mounted) _dashboardTourScheduled = false;
       });
     });
+  }
+
+  /// Tampilkan pengingat jadwal hari ini sebagai notifikasi sistem + dialog.
+  ///
+  /// Hanya dijalankan sekali per notifikasi per hari (disimpan di
+  /// SharedPreferences) agar popup tidak muncul berulang setiap dashboard
+  /// dimuat ulang.
+  void _scheduleNotifPopup() {
+    if (_notifPopupScheduled) return;
+    _notifPopupScheduled = true;
+    Future<void>.delayed(const Duration(milliseconds: 900), () async {
+      if (!mounted) return;
+      try {
+        final daftar = await getDaftarNotifikasi();
+        if (!mounted) return;
+
+        final sekarang = DateTime.now();
+        final prefs = await SharedPreferences.getInstance();
+        final kunci =
+            'notif_hari_ini_${sekarang.year}${sekarang.month}${sekarang.day}';
+        final sudah = (prefs.getStringList(kunci) ?? <String>[]).toSet();
+
+        final baru = daftar.where((n) {
+          final id = (n['id'] ?? '').toString();
+          if (id.isEmpty || sudah.contains(id)) return false;
+          if (n['sudah_dibaca'] == true) return false;
+          final waktu = DateTime.tryParse(
+            (n['dibuat_pada'] ?? '').toString(),
+          )?.toLocal();
+          if (waktu == null) return false;
+          return waktu.year == sekarang.year &&
+              waktu.month == sekarang.month &&
+              waktu.day == sekarang.day;
+        }).toList();
+        if (baru.isEmpty) return;
+
+        for (final n in baru) {
+          await LocalNotificationService.tampilkan(
+            id: (n['id'] ?? '').toString(),
+            judul: (n['judul'] ?? 'Pengingat jadwal').toString(),
+            pesan: (n['pesan'] ?? '').toString(),
+          );
+        }
+        await prefs.setStringList(kunci, [
+          ...sudah,
+          ...baru.map((n) => (n['id'] ?? '').toString()),
+        ]);
+
+        // Jangan bertabrakan dengan overlay tutorial atau halaman lain yang
+        // sedang terbuka (mis. detail lahan).
+        if (!mounted) return;
+        final halamanAktif = ModalRoute.of(context)?.isCurrent ?? true;
+        if (!halamanAktif ||
+            _tab != 0 ||
+            ShowcaseView.get().isShowcaseRunning) {
+          return;
+        }
+        await _tampilkanDialogJadwal(baru);
+      } catch (_) {
+        // Notifikasi bersifat pelengkap; jangan ganggu alur utama.
+        // Izinkan percobaan lagi pada pemuatan berikutnya.
+        if (mounted) _notifPopupScheduled = false;
+      }
+    });
+  }
+
+  Future<void> _tampilkanDialogJadwal(List<Map<String, dynamic>> daftar) {
+    return showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        final p = dialogContext.palette;
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppSpace.radiusCard),
+          ),
+          title: Row(
+            children: [
+              Icon(Icons.notifications_active_rounded,
+                  color: p.accent, size: 22),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text('Jadwal Hari Ini',
+                    style: AppText.title(dialogContext)),
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final n in daftar.take(3)) ...[
+                  Text(
+                    (n['judul'] ?? 'Pengingat jadwal').toString(),
+                    style: AppText.subtitle(dialogContext),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    (n['pesan'] ?? '').toString(),
+                    style: AppText.bodySm(dialogContext),
+                  ),
+                  if (n != daftar.take(3).last) const SizedBox(height: 10),
+                ],
+                if (daftar.length > 3) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    '+${daftar.length - 3} pengingat lainnya',
+                    style: AppText.caption(dialogContext),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Nanti'),
+            ),
+            FilledButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                setState(() => _tab = 3);
+              },
+              child: const Text('Lihat Semua'),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   /// Refresh ringan daftar lahan + riwayat scan (tanpa sentuh profil/cuaca).
@@ -253,33 +375,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Future<void> _muatUlangLahan() async {
     try {
       final lahanList = await getDaftarLahan();
-      final List<ScanHistoryItem> history = [];
-      for (final lahan in lahanList) {
-        final id = (lahan['id'] ?? '').toString();
-        if (id.isEmpty) continue;
-        try {
-          final riwayat = await getRiwayatScan(id);
-          for (final s in riwayat) {
-            final waktu =
-                DateTime.tryParse((s['dipindai_pada'] ?? '').toString()) ??
-                DateTime.now();
-            history.add(
-              ScanHistoryItem(
-                imagePath: '',
-                scannedAt: waktu,
-                idScan: (s['id'] ?? '').toString(),
-                idLahan: id,
-                urlGambar: (s['url_gambar'] ?? '').toString(),
-                statusHasil: (s['status_hasil'] ?? '').toString(),
-                labelHasil: (s['label_hasil'] ?? '').toString(),
-              ),
-            );
-          }
-        } catch (_) {
-          // Lewati lahan yang gagal dimuat, lanjut ke lahan berikut.
-        }
-      }
-      history.sort((a, b) => b.scannedAt.compareTo(a.scannedAt));
+      final history = await _muatRiwayatScanSemuaLahan(lahanList);
       if (mounted) {
         setState(() {
           _lahanList = lahanList;
@@ -1409,7 +1505,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     setState(() {
       _scanReturnTab = _tab;
-      _activeScanLand = _landDataFromMap(target!);
+      _activeScanLand = landDataFromMap(target!);
       _tab = 5;
     });
   }
@@ -1428,7 +1524,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         .push(
           MaterialPageRoute(
             builder: (_) => LandDetailScreen(
-              land: _landDataFromMap(land),
+              land: landDataFromMap(land),
               initialTab: initialTab,
             ),
           ),
@@ -1436,26 +1532,39 @@ class _DashboardScreenState extends State<DashboardScreen> {
         .then((_) => _loadData()); // Muat ulang setelah kembali dari detail
   }
 
-  LandData _landDataFromMap(Map<String, dynamic> land) {
-    final now = DateTime.now();
-    DateTime dateValue(dynamic value) =>
-        DateTime.tryParse((value ?? '').toString()) ?? now;
-
-    return LandData(
-      id: land['id']?.toString(),
-      name: (land['nama'] ?? 'Lahan').toString(),
-      province: (land['provinsi'] ?? '').toString(),
-      city: (land['kota'] ?? '').toString(),
-      district: (land['kecamatan'] ?? '').toString(),
-      plantAgeMonths: (land['umur_tanaman_bulan'] as num?)?.toInt() ?? 1,
-      lastWatered: dateValue(land['tanggal_terakhir_siram']),
-      lastFertilized: dateValue(land['tanggal_terakhir_pupuk']),
-      fertilizeIntervalWeeks:
-          (land['interval_pupuk_minggu'] as num?)?.toInt() ?? 1,
-      wateringIntervalWeeks:
-          (land['interval_siram_minggu'] as num?)?.toInt() ?? 1,
-      photoUrl: land['foto_url']?.toString(),
-    );
+  /// Muat riwayat scan dari SEMUA lahan. Satu lahan gagal tidak
+  /// menggagalkan yang lain — hasil yang berhasil tetap dikumpulkan.
+  Future<List<ScanHistoryItem>> _muatRiwayatScanSemuaLahan(
+    List<Map<String, dynamic>> lahanList,
+  ) async {
+    final List<ScanHistoryItem> history = [];
+    for (final lahan in lahanList) {
+      final id = (lahan['id'] ?? '').toString();
+      if (id.isEmpty) continue;
+      try {
+        final riwayat = await getRiwayatScan(id);
+        for (final s in riwayat) {
+          final waktu =
+              DateTime.tryParse((s['dipindai_pada'] ?? '').toString()) ??
+              DateTime.now();
+          history.add(
+            ScanHistoryItem(
+              imagePath: '',
+              scannedAt: waktu,
+              idScan: (s['id'] ?? '').toString(),
+              idLahan: id,
+              urlGambar: (s['url_gambar'] ?? '').toString(),
+              statusHasil: (s['status_hasil'] ?? '').toString(),
+              labelHasil: (s['label_hasil'] ?? '').toString(),
+            ),
+          );
+        }
+      } catch (_) {
+        // Lewati lahan yang gagal dimuat, lanjut ke lahan berikut.
+      }
+    }
+    history.sort((a, b) => b.scannedAt.compareTo(a.scannedAt));
+    return history;
   }
 
   void _message(String message) {

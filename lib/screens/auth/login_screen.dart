@@ -123,8 +123,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       MaterialPageRoute(
                         builder: (_) => LupaSandiScreen(
                           onSubmit: (email) async {
-                            // Implement API
-                            await Future.delayed(const Duration(seconds: 1));
+                            return mintaResetSandi(email);
                           },
                         ),
                       ),

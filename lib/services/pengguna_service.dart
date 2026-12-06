@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:http/http.dart' as http;
 import 'api_client.dart';
 
 // ─────────────────────────────────────────────────────────
@@ -97,4 +98,18 @@ Future<void> gantiSandi({
     body: jsonEncode({'sandi_lama': sandiLama, 'sandi_baru': sandiBaru}),
   );
   parseResponse(res);
+}
+
+/// Unggah foto profil baru dari path file lokal.
+/// Backend mengompres gambar, mengunggah ke Cloudinary, lalu menyimpan URL.
+Future<Map<String, dynamic>> uploadFotoProfil(String filePath) async {
+  final request = http.MultipartRequest(
+    'POST',
+    Uri.parse('$baseUrl/api/pengguna/me/foto'),
+  );
+  request.headers.addAll(await headerAuthMultipart());
+  request.files.add(await http.MultipartFile.fromPath('foto', filePath));
+  final res = await apiSend(request);
+  final body = parseResponse(res);
+  return body['pengguna'] as Map<String, dynamic>;
 }

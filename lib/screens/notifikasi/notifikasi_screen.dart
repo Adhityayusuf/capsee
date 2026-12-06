@@ -1,4 +1,4 @@
-// notifikasi_screen.dart
+﻿// notifikasi_screen.dart
 //
 // Layar daftar notifikasi Capsee.
 // Dependensi: google_fonts.
@@ -9,10 +9,12 @@ import 'package:showcaseview/showcaseview.dart';
 import '../../core/app_text.dart';
 import '../../core/app_theme.dart';
 import '../../services/services.dart';
+import '../../widgets/dashboard_header.dart';
 import '../../widgets/feature_tour.dart';
+import '../../widgets/popup_notifikasi.dart';
 import '../../widgets/ui_kit.dart';
 
-// ─────────────────────────── Model ───────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Model â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 enum NotifType { reminder, weather, disease }
 
 enum NotifGroup { today, earlier }
@@ -61,7 +63,7 @@ class NotifItem {
   });
 }
 
-// ─────────────────────────── Layar ───────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Layar â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 class NotifikasiScreen extends StatefulWidget {
   final bool isActive;
   final String? tutorialPageRequest;
@@ -101,6 +103,7 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
     super.didUpdateWidget(oldWidget);
     if (widget.isActive && !oldWidget.isActive) {
       _tourScheduled = false;
+      _loadNotif();
       _scheduleTour();
     }
     if (widget.tutorialRequest != oldWidget.tutorialRequest &&
@@ -128,7 +131,7 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted || !widget.isActive || _isLoading) return;
       _tourScheduled = true;
-      await FeatureTour.start(
+      final started = await FeatureTour.start(
         pageKey: 'notifikasi',
         keys: [
           _filterTourKey,
@@ -136,6 +139,7 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
           if (_items.isNotEmpty) _listTourKey,
         ],
       );
+      if (!started && mounted) _tourScheduled = false;
     });
   }
 
@@ -146,22 +150,75 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
       // context.palette baru boleh diakses setelah initState selesai.
       final p = context.palette;
       final List<NotifItem> mapped = data.map((n) {
-        // Mapping sederhana dari backend ke NotifItem visual
+        final jenis = (n['jenis'] ?? '').toString().toLowerCase();
+        final dibuat = DateTime.tryParse(
+          (n['dibuat_pada'] ?? '').toString(),
+        )?.toLocal();
+        final sekarang = DateTime.now();
+        final hariIni = dibuat != null &&
+            dibuat.year == sekarang.year &&
+            dibuat.month == sekarang.month &&
+            dibuat.day == sekarang.day;
+
+        late final NotifType type;
+        late final IconData icon;
+        late final String badge;
+        late final Color iconColor;
+        switch (jenis) {
+          case 'cuaca':
+            type = NotifType.weather;
+            icon = Icons.wb_sunny_outlined;
+            badge = 'Cuaca';
+            iconColor = p.accent;
+            break;
+          case 'scan_ulang':
+            type = NotifType.disease;
+            icon = Icons.eco_outlined;
+            badge = 'Kesehatan Tanaman';
+            iconColor = p.error;
+            break;
+          case 'pupuk':
+            type = NotifType.reminder;
+            icon = Icons.grass_outlined;
+            badge = 'Pemupukan';
+            iconColor = p.accent;
+            break;
+          case 'siram':
+            type = NotifType.reminder;
+            icon = Icons.water_drop_outlined;
+            badge = 'Penyiraman';
+            iconColor = p.accent;
+            break;
+          case 'kegiatan':
+            type = NotifType.reminder;
+            icon = Icons.event_note_outlined;
+            badge = 'Kegiatan Lahan';
+            iconColor = p.accent;
+            break;
+          default:
+            type = NotifType.reminder;
+            icon = Icons.notifications_outlined;
+            badge = 'Pengingat';
+            iconColor = p.accent;
+        }
+
         return NotifItem(
-          id: n['id'],
-          type: NotifType.reminder, // fallback
-          group: NotifGroup.today, // fallback
-          icon: Icons.notifications,
+          id: (n['id'] ?? '').toString(),
+          type: type,
+          group: hariIni ? NotifGroup.today : NotifGroup.earlier,
+          icon: icon,
           iconBg: p.accentSoft,
-          iconColor: p.primary,
-          badge: n['kategori'] ?? 'Info',
+          iconColor: iconColor,
+          badge: badge,
           badgeBg: p.accentSoft.withValues(alpha: 0.3),
           badgeFg: p.onAccentSoft,
-          time: 'Baru saja', // Ideally parse n['dibuat_pada']
+          time: _formatWaktu(dibuat),
           dotColor: p.primary,
-          title: n['judul'] ?? '',
-          body: n['pesan'] ?? '',
-          actionLabel: 'Lihat Detail',
+          title: (n['judul'] ?? '').toString(),
+          body: (n['pesan'] ?? '').toString(),
+          actionLabel: (n['sudah_dibaca'] ?? false)
+              ? 'Sudah dibaca'
+              : 'Tandai dibaca',
           actionColor: p.primary,
           unread: !(n['sudah_dibaca'] ?? false),
         );
@@ -179,13 +236,49 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
     }
   }
 
+  String _formatWaktu(DateTime? waktu) {
+    if (waktu == null) return '';
+    final sekarang = DateTime.now();
+    final selisih = sekarang.difference(waktu);
+    if (selisih.inMinutes < 1) return 'Baru saja';
+    if (selisih.inMinutes < 60) return '${selisih.inMinutes} menit lalu';
+    if (selisih.inHours < 24 &&
+        waktu.day == sekarang.day &&
+        waktu.month == sekarang.month &&
+        waktu.year == sekarang.year) {
+      return '${selisih.inHours} jam lalu';
+    }
+    String dua(int n) => n.toString().padLeft(2, '0');
+    return '${dua(waktu.day)}/${dua(waktu.month)}/${waktu.year}';
+  }
+
+  String get _tanggalHariIni {
+    const bulan = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+    ];
+    final now = DateTime.now();
+    return '${now.day} ${bulan[now.month - 1]} ${now.year}';
+  }
+
   int get _unreadCount => _items.where((e) => e.unread).length;
 
   Future<void> _markAllRead() async {
+    var gagal = false;
     for (final e in _items) {
-      if (e.unread) {
+      if (!e.unread) continue;
+      try {
         await tandaiDibaca(e.id);
+      } catch (_) {
+        gagal = true;
       }
+    }
+    if (!mounted) return;
+    if (gagal) {
+      showErrorPopup(
+        context,
+        'Sebagian notifikasi gagal ditandai. Periksa koneksi lalu coba lagi.',
+      );
     }
     _loadNotif();
   }
@@ -237,7 +330,7 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
                   if (today.isNotEmpty)
                     _buildSection(
                       'Hari Ini',
-                      '26 Okt 2024',
+                      _tanggalHariIni,
                       today,
                       withTour: true,
                     )
@@ -252,8 +345,6 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
                     const SizedBox(height: 24),
                   if (today.isNotEmpty && earlier.isNotEmpty)
                     _buildSection('Kemarin & Sebelumnya', 'Riwayat Log', earlier),
-                  const SizedBox(height: 24),
-                  _buildTelemetryCard(),
                   const SizedBox(height: 8),
                   _buildFooter(),
                 ],
@@ -264,11 +355,11 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
     );
   }
 
-  // ───────── Header ─────────
+  // â”€â”€â”€â”€â”€â”€â”€â”€â”€ Header â”€â”€â”€â”€â”€â”€â”€â”€â”€
   PreferredSizeWidget _buildAppBar() {
     final p = context.palette;
     return PreferredSize(
-      preferredSize: const Size.fromHeight(64),
+      preferredSize: Size.fromHeight(capseeHeaderHeight(context, base: 64)),
       child: Container(
         decoration: BoxDecoration(
           color: p.surface.withValues(alpha: 0.95),
@@ -280,7 +371,7 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
         child: SafeArea(
           bottom: false,
           child: SizedBox(
-            height: 64,
+            height: capseeHeaderHeight(context, base: 64),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Row(
@@ -364,7 +455,7 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
     );
   }
 
-  // ───────── Bar status atas ─────────
+  // â”€â”€â”€â”€â”€â”€â”€â”€â”€ Bar status atas â”€â”€â”€â”€â”€â”€â”€â”€â”€
   Widget _buildStatusBar() {
     final p = context.palette;
     final allRead = _unreadCount == 0;
@@ -411,7 +502,7 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
     );
   }
 
-  // ───────── Filter kategori ─────────
+  // â”€â”€â”€â”€â”€â”€â”€â”€â”€ Filter kategori â”€â”€â”€â”€â”€â”€â”€â”€â”€
   Widget _buildChips() {
     final p = context.palette;
     final chips = <(String, NotifType?)>[
@@ -461,7 +552,7 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
     );
   }
 
-  // ───────── Section ─────────
+  // â”€â”€â”€â”€â”€â”€â”€â”€â”€ Section â”€â”€â”€â”€â”€â”€â”€â”€â”€
   Widget _buildSection(
     String title,
     String trailing,
@@ -498,7 +589,7 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
     );
   }
 
-  // ───────── Kartu notifikasi ─────────
+  // â”€â”€â”€â”€â”€â”€â”€â”€â”€ Kartu notifikasi â”€â”€â”€â”€â”€â”€â”€â”€â”€
   Widget _buildCard(NotifItem n) {
     return AnimatedOpacity(
       duration: const Duration(milliseconds: 200),
@@ -592,7 +683,7 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             child: Text(
-              done ? 'Terselesaikan ✓' : n.actionLabel,
+              done ? 'Terselesaikan âœ“' : n.actionLabel,
               style: AppText.bodySm(context, color: p.onPrimary)
                   .copyWith(fontWeight: FontWeight.w700),
             ),
@@ -602,7 +693,17 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
     }
     return InkWell(
       borderRadius: BorderRadius.circular(AppSpace.radiusTile),
-      onTap: () {},
+      onTap: n.unread
+          ? () async {
+              try {
+                await tandaiDibaca(n.id);
+                if (!mounted) return;
+                setState(() => n.unread = false);
+              } catch (_) {
+                // Abaikan: daftar tetap tampil meski gagal menandai.
+              }
+            }
+          : null,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(
@@ -621,90 +722,16 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
     );
   }
 
-  // ───────── Kartu telemetri ─────────
-  Widget _buildTelemetryCard() {
-    final p = context.palette;
-    return CapseeCard(
-      child: Row(
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-                color: p.surface, shape: BoxShape.circle),
-            child: Icon(Icons.sensors, size: 20, color: p.accent),
-          ),
-          const SizedBox(width: AppSpace.gapMd),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Sensor Lapangan Aktif',
-                    style: AppText.bodySm(context, color: p.title)
-                        .copyWith(fontWeight: FontWeight.w700)),
-                Text('3 stasiun IoT memantau petak 24/7',
-                    style: AppText.bodySm(context)),
-              ],
-            ),
-          ),
-          const StatusBadge(label: 'Sinkron', kind: BadgeKind.success),
-        ],
-      ),
-    );
-  }
-
   Widget _buildFooter() {
     final p = context.palette;
     return Column(
       children: [
-        TextButton.icon(
-          onPressed: () {},
-          icon: Icon(Icons.tune, size: 18, color: p.icon),
-          label: Text('Kelola Preferensi Notifikasi Lapangan',
-              style: AppText.bodySm(context, color: p.icon)
-                  .copyWith(fontWeight: FontWeight.w600)),
-        ),
-        Text('Capsee Intelligence Telemetry v2.4',
-            style: AppText.micro(context,
-                color: p.icon.withValues(alpha: 0.7))),
+        Text('Pengingat dibuat otomatis dari jadwal lahan Anda.',
+            textAlign: TextAlign.center,
+            style: AppText.micro(context, color: p.icon)),
         const SizedBox(height: 16),
       ],
     );
   }
 
-}
-
-// ─────────────────────────── Titik berdenyut (animate-pulse) ───────────────────────────
-class _PulseDot extends StatefulWidget {
-  final Color color;
-  const _PulseDot({required this.color});
-
-  @override
-  State<_PulseDot> createState() => _PulseDotState();
-}
-
-class _PulseDotState extends State<_PulseDot>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 2),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return FadeTransition(
-      opacity: Tween<double>(begin: 1.0, end: 0.4).animate(_c),
-      child: Container(
-        width: 8,
-        height: 8,
-        decoration: BoxDecoration(color: widget.color, shape: BoxShape.circle),
-      ),
-    );
-  }
 }

@@ -18,6 +18,9 @@ import 'package:flutter/material.dart';
 import '../../core/app_text.dart';
 import '../../core/app_theme.dart';
 import '../../core/validators.dart';
+import '../../services/services.dart';
+import '../../widgets/auth_widgets.dart';
+import '../../widgets/dashboard_header.dart';
 import '../../widgets/ui_kit.dart';
 
 List<BoxShadow> _softShadowOf(AppPalette p) => [
@@ -25,9 +28,10 @@ List<BoxShadow> _softShadowOf(AppPalette p) => [
     ];
 
 class LupaSandiScreen extends StatefulWidget {
-  /// Dipanggil saat tautan reset diminta (juga saat "Kirim Ulang").
+  /// Dipanggil saat pengguna meminta reset. Kembalikan token reset dari
+  /// backend (atau `null` untuk memakai [mintaResetSandi] bawaan).
   /// Lempar exception untuk menampilkan pesan gagal.
-  final Future<void> Function(String email)? onSubmit;
+  final Future<String?> Function(String email)? onSubmit;
 
   const LupaSandiScreen({super.key, this.onSubmit});
 
@@ -39,11 +43,18 @@ class _LupaSandiScreenState extends State<LupaSandiScreen> {
   static const int _resendSeconds = 30;
 
   final _formKey = GlobalKey<FormState>();
+  final _resetFormKey = GlobalKey<FormState>();
   final _emailCtrl = TextEditingController();
+  final _newPwdCtrl = TextEditingController();
+  final _confirmPwdCtrl = TextEditingController();
 
   bool _loading = false;
   bool _sent = false;
+  bool _resetting = false;
+  bool _obscureNew = true;
+  bool _obscureConfirm = true;
   String _sentEmail = '';
+  String _resetToken = '';
 
   int _countdown = 0;
   Timer? _timer;
@@ -60,7 +71,17 @@ class _LupaSandiScreenState extends State<LupaSandiScreen> {
   void dispose() {
     _timer?.cancel();
     _emailCtrl.dispose();
+    _newPwdCtrl.dispose();
+    _confirmPwdCtrl.dispose();
     super.dispose();
+  }
+
+  Future<String> _mintaToken(String email) async {
+    if (widget.onSubmit != null) {
+      final token = await widget.onSubmit!(email);
+      if (token != null && token.isNotEmpty) return token;
+    }
+    return mintaResetSandi(email);
   }
 
   Future<void> _submit() async {
@@ -71,24 +92,82 @@ class _LupaSandiScreenState extends State<LupaSandiScreen> {
     final email = _emailCtrl.text.trim();
     setState(() => _loading = true);
     try {
-      await (widget.onSubmit?.call(email) ??
-          Future<void>.delayed(const Duration(milliseconds: 700)));
-    } catch (_) {
+      final token = await _mintaToken(email);
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _sent = true;
+        _sentEmail = email;
+        _resetToken = token;
+      });
+    } catch (e) {
       if (!mounted) return;
       setState(() => _loading = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-            content: Text('Gagal mengirim tautan. Coba lagi.',
-                style: AppText.bodySm(context, color: Colors.white))),
+          content: Text(
+            'Gagal meminta reset: ${pesanError(e)}',
+            style: AppText.bodySm(context, color: Colors.white),
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _resetPassword() async {
+    if (_resetting) return;
+    if (!(_resetFormKey.currentState?.validate() ?? false)) return;
+    FocusScope.of(context).unfocus();
+
+    if (_newPwdCtrl.text != _confirmPwdCtrl.text) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Konfirmasi kata sandi tidak cocok.',
+            style: AppText.bodySm(context, color: Colors.white),
+          ),
+        ),
       );
       return;
     }
-    if (!mounted) return;
-    setState(() {
-      _loading = false;
-      _sent = true;
-      _sentEmail = email;
-    });
+
+    setState(() => _resetting = true);
+    try {
+      await resetSandi(token: _resetToken, sandiBaru: _newPwdCtrl.text);
+      if (!mounted) return;
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          title: Text('Kata Sandi Diperbarui', style: AppText.title(dialogContext)),
+          content: Text(
+            'Silakan masuk kembali menggunakan kata sandi baru Anda.',
+            style: AppText.body(dialogContext),
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                Navigator.maybePop(context);
+              },
+              child: const Text('Masuk'),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Gagal menyimpan kata sandi: ${pesanError(e)}',
+            style: AppText.bodySm(context, color: Colors.white),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _resetting = false);
+    }
   }
 
   Future<void> _resend() async {
@@ -104,13 +183,18 @@ class _LupaSandiScreenState extends State<LupaSandiScreen> {
       if (_countdown <= 0) t.cancel();
     });
     try {
-      await widget.onSubmit?.call(_sentEmail);
+      final token = await _mintaToken(_sentEmail);
+      if (!mounted) return;
+      setState(() => _resetToken = token);
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-            content: Text('Gagal mengirim ulang tautan.',
-                style: AppText.bodySm(context, color: Colors.white))),
+          content: Text(
+            'Gagal meminta ulang. Coba lagi.',
+            style: AppText.bodySm(context, color: Colors.white),
+          ),
+        ),
       );
     }
   }
@@ -166,7 +250,7 @@ class _LupaSandiScreenState extends State<LupaSandiScreen> {
   PreferredSizeWidget _buildAppBar() {
     final p = context.palette;
     return PreferredSize(
-      preferredSize: const Size.fromHeight(64),
+      preferredSize: Size.fromHeight(capseeHeaderHeight(context, base: 64)),
       child: Container(
         decoration: BoxDecoration(
           color: p.surface.withValues(alpha: 0.95),
@@ -306,7 +390,7 @@ class _LupaSandiScreenState extends State<LupaSandiScreen> {
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 320),
           child: Text(
-            'Masukkan alamat email yang terdaftar pada akun Capsee Anda. Kami akan mengirimkan tautan verifikasi pemulihan.',
+            'Masukkan alamat email yang terdaftar pada akun Capsee Anda. Setelah email terverifikasi, Anda dapat langsung membuat kata sandi baru.',
             textAlign: TextAlign.center,
             style: AppText.body(context),
           ),
@@ -432,14 +516,14 @@ class _LupaSandiScreenState extends State<LupaSandiScreen> {
     );
   }
 
-  // ───────── Tampilan terkirim ─────────
+  // ───────── Tampilan atur sandi baru ─────────
   Widget _buildSent() {
     final p = context.palette;
     final waiting = _countdown > 0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 32),
+        const SizedBox(height: 24),
         Center(
           child: Container(
             width: 64,
@@ -454,30 +538,107 @@ class _LupaSandiScreenState extends State<LupaSandiScreen> {
           ),
         ),
         const SizedBox(height: 16),
-        Text('Tautan Berhasil Dikirim!',
+        Text('Buat Kata Sandi Baru',
             textAlign: TextAlign.center, style: AppText.headline(context)),
         const SizedBox(height: 4),
         Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 320),
+            constraints: const BoxConstraints(maxWidth: 340),
             child: Text.rich(
               TextSpan(
                 style: AppText.body(context),
                 children: [
-                  const TextSpan(text: 'Tautan telah dikirim ke '),
+                  const TextSpan(text: 'Email '),
                   TextSpan(
                     text: _sentEmail,
                     style: AppText.subtitle(context),
                   ),
                   const TextSpan(
-                      text: '. Buka email Anda untuk mengatur sandi baru.'),
+                      text: ' terverifikasi. Masukkan kata sandi baru Anda.'),
                 ],
               ),
               textAlign: TextAlign.center,
             ),
           ),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 20),
+        Form(
+          key: _resetFormKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildPasswordField(
+                controller: _newPwdCtrl,
+                label: 'Kata Sandi Baru',
+                hint: 'Minimal 8 karakter',
+                obscure: _obscureNew,
+                onToggle: () => setState(() => _obscureNew = !_obscureNew),
+                validator: (v) {
+                  final value = (v ?? '').trim();
+                  if (value.length < 8) {
+                    return 'Kata sandi minimal 8 karakter';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 16),
+              _buildPasswordField(
+                controller: _confirmPwdCtrl,
+                label: 'Ulangi Kata Sandi Baru',
+                hint: 'Ketik ulang kata sandi baru',
+                obscure: _obscureConfirm,
+                onToggle: () =>
+                    setState(() => _obscureConfirm = !_obscureConfirm),
+                validator: (v) {
+                  if ((v ?? '').isEmpty) return 'Konfirmasi wajib diisi';
+                  return null;
+                },
+              ),
+              const SizedBox(height: 24),
+              AnimatedOpacity(
+                duration: const Duration(milliseconds: 150),
+                opacity: _resetting ? 0.8 : 1,
+                child: Material(
+                  color: p.primary,
+                  borderRadius: BorderRadius.circular(AppSpace.radiusTile),
+                  elevation: 2,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(AppSpace.radiusTile),
+                    onTap: _resetting ? null : _resetPassword,
+                    child: SizedBox(
+                      height: 56,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: _resetting
+                            ? [
+                                SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                      strokeWidth: 2, color: p.onPrimary),
+                                ),
+                                const SizedBox(width: 8),
+                                Text('Menyimpan...',
+                                    style: AppText.headline(context,
+                                        color: p.onPrimary)),
+                              ]
+                            : [
+                                Text('Simpan Kata Sandi',
+                                    style: AppText.headline(context,
+                                        color: p.onPrimary)),
+                                const SizedBox(width: 8),
+                                Icon(Icons.lock_reset,
+                                    size: 20, color: p.onPrimary),
+                              ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
         AnimatedOpacity(
           duration: const Duration(milliseconds: 150),
           opacity: waiting ? 0.7 : 1,
@@ -496,8 +657,8 @@ class _LupaSandiScreenState extends State<LupaSandiScreen> {
                     const SizedBox(width: 4),
                     Text(
                       waiting
-                          ? 'Kirim Ulang ($_countdown' 's)'
-                          : 'Kirim Ulang Tautan',
+                          ? 'Minta Ulang ($_countdown' 's)'
+                          : 'Minta Ulang Verifikasi',
                       style: AppText.subtitle(context),
                     ),
                   ],
@@ -507,23 +668,56 @@ class _LupaSandiScreenState extends State<LupaSandiScreen> {
           ),
         ),
         const SizedBox(height: 8),
-        Material(
-          color: p.primary,
-          borderRadius: BorderRadius.circular(AppSpace.radiusTile),
-          elevation: 2,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(AppSpace.radiusTile),
-            onTap: _back,
-            child: SizedBox(
-              height: 48,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text('Kembali Masuk',
-                      style: AppText.headline(context, color: p.onPrimary)),
-                  const SizedBox(width: 4),
-                  Icon(Icons.login, size: 18, color: p.onPrimary),
-                ],
+        TextButton.icon(
+          onPressed: _back,
+          icon: Icon(Icons.arrow_back, size: 18, color: p.subtitle),
+          label: Text('Kembali ke Halaman Masuk',
+              style: AppText.subtitle(context, color: p.subtitle)
+                  .copyWith(fontWeight: FontWeight.w600)),
+          style: TextButton.styleFrom(
+            minimumSize: const Size.fromHeight(48),
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppSpace.radiusTile)),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPasswordField({
+    required TextEditingController controller,
+    required String label,
+    required String hint,
+    required bool obscure,
+    required VoidCallback onToggle,
+    required String? Function(String?) validator,
+  }) {
+    final p = context.palette;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: AppText.caption(context)),
+        const SizedBox(height: 4),
+        TextFormField(
+          controller: controller,
+          obscureText: obscure,
+          enabled: !_resetting,
+          style: AppText.body(context, color: p.title),
+          cursorColor: p.primary,
+          validator: validator,
+          decoration: capseeInputDecoration(
+            context,
+            hint: hint,
+            prefixIcon: Icons.lock_outline_rounded,
+          ).copyWith(
+            suffixIcon: IconButton(
+              onPressed: onToggle,
+              icon: Icon(
+                obscure
+                    ? Icons.visibility_off_outlined
+                    : Icons.visibility_outlined,
+                size: 20,
+                color: p.icon,
               ),
             ),
           ),

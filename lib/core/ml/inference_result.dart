@@ -77,6 +77,9 @@ class YoloInferenceResult {
   bool get isEmpty => detections.isEmpty;
 
   /// True jika semua deteksi sehat (tidak ada penyakit terdeteksi).
+  ///
+  /// Deteksi penyakit berconfidence rendah tetap dianggap temuan agar
+  /// rekomendasi penanganan tidak hilang; UI menandainya "Perlu Cek".
   bool get isHealthy =>
       detections.isNotEmpty && detections.every((d) => d.isHealthy);
 

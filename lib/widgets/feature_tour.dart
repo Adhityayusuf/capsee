@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:showcaseview/showcaseview.dart';
 
@@ -101,7 +103,7 @@ class FeatureTour {
   }
 
   /// Menjalankan ulang tutorial halaman tertentu dari langkah pertama.
-  static Future<void> replay({
+  static Future<bool> replay({
     required String pageKey,
     required List<GlobalKey> keys,
   }) async {
@@ -113,19 +115,36 @@ class FeatureTour {
       _clearActiveTour();
     }
     await FeatureTourService.resetPage(pageKey);
-    await start(pageKey: pageKey, keys: keys);
+    return start(pageKey: pageKey, keys: keys);
   }
 
   /// Menjalankan tutorial otomatis jika halaman tersebut belum selesai.
-  static Future<void> start({
+  ///
+  /// Mengembalikan `true` bila tutorial benar-benar tampil. Pemanggil boleh
+  /// mencoba lagi nanti bila hasilnya `false` (mis. target belum dirender).
+  static Future<bool> start({
     required String pageKey,
     required List<GlobalKey> keys,
   }) async {
-    if (keys.isEmpty) return;
+    if (keys.isEmpty) return false;
 
     register();
-    if (!await FeatureTourService.shouldShow(pageKey)) return;
+    if (!await FeatureTourService.shouldShow(pageKey)) return false;
 
+    final started = await _startOnce(pageKey: pageKey, keys: keys);
+    if (started) return true;
+
+    // Satu percobaan tambahan setelah jeda singkat. Ini menangani kasus target
+    // baru selesai dibangun (mis. daftar hasil pemuatan data) sehingga tutorial
+    // tetap muncul pada kunjungan pertama, bukan baru di kunjungan berikutnya.
+    await Future<void>.delayed(const Duration(milliseconds: 350));
+    return _startOnce(pageKey: pageKey, keys: keys);
+  }
+
+  static Future<bool> _startOnce({
+    required String pageKey,
+    required List<GlobalKey> keys,
+  }) async {
     final showcaseView = ShowcaseView.get();
     final otherPageRunning =
         showcaseView.isShowcaseRunning && _activePageKey != pageKey;
@@ -139,7 +158,7 @@ class FeatureTour {
     }
 
     // Selama menunggu, halaman lain bisa saja sudah memulai tour. Jangan rebut.
-    if (showcaseView.isShowcaseRunning || _activePageKey != null) return;
+    if (showcaseView.isShowcaseRunning || _activePageKey != null) return false;
 
     // Setiap permintaan baru membatalkan callback penantian dari halaman lama.
     final generation = ++_generation;
@@ -147,10 +166,19 @@ class FeatureTour {
     _activeKeys = List<GlobalKey>.unmodifiable(keys);
 
     _configureTooltipActions(showcaseView, keys);
+    final completer = Completer<bool>();
     _scheduleStart(
       pageKey: pageKey,
       keys: keys,
       generation: generation,
+      completer: completer,
+    );
+    return completer.future.timeout(
+      const Duration(seconds: 3),
+      onTimeout: () {
+        if (generation == _generation) _clearActiveTour();
+        return false;
+      },
     );
   }
 
@@ -206,12 +234,14 @@ class FeatureTour {
     required String pageKey,
     required List<GlobalKey> keys,
     required int generation,
+    required Completer<bool> completer,
   }) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _startWhenTargetsReady(
         pageKey: pageKey,
         keys: keys,
         generation: generation,
+        completer: completer,
       );
     });
     // addPostFrameCallback saja tidak meminta frame baru. Tanpa ini, saat layar
@@ -223,17 +253,25 @@ class FeatureTour {
     required String pageKey,
     required List<GlobalKey> keys,
     required int generation,
+    required Completer<bool> completer,
     int attempt = 0,
   }) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (generation != _generation || _activePageKey != pageKey) return;
+      if (generation != _generation || _activePageKey != pageKey) {
+        if (!completer.isCompleted) completer.complete(false);
+        return;
+      }
 
       final showcaseView = ShowcaseView.get();
-      if (showcaseView.isShowcaseRunning) return;
+      if (showcaseView.isShowcaseRunning) {
+        if (!completer.isCompleted) completer.complete(false);
+        return;
+      }
 
       if (keys.every(showcaseView.isTargetRendered)) {
         _activeGeneration = generation;
         showcaseView.startShowCase(keys);
+        if (!completer.isCompleted) completer.complete(true);
       } else if (attempt < _maxRenderAttempts) {
         // Pastikan ada frame berikutnya supaya percobaan ulang benar-benar
         // berjalan meski layar sedang tidak beranimasi.
@@ -242,12 +280,14 @@ class FeatureTour {
           pageKey: pageKey,
           keys: keys,
           generation: generation,
+          completer: completer,
           attempt: attempt + 1,
         );
       } else {
         // Jangan menyimpan status selesai jika target gagal dirender. Pada
         // pembukaan halaman berikutnya tutorial masih boleh dicoba lagi.
         _clearActiveTour();
+        if (!completer.isCompleted) completer.complete(false);
       }
     });
   }

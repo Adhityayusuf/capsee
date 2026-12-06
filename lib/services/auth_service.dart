@@ -63,7 +63,7 @@ Future<HasilLogin> register({
       'nama': nama,
       'email': email,
       'password': password,
-      if (nomorHp != null) 'nomor_hp': nomorHp,
+      'nomor_hp': ?nomorHp,
     }),
   );
   final body = parseResponse(res);
@@ -91,3 +91,32 @@ Future<HasilLogin> login({
 
 /// Logout — hapus token dari penyimpanan lokal.
 Future<void> logout() => hapusToken();
+
+/// Minta token reset kata sandi untuk [email].
+/// Backend mengembalikan token langsung karena layanan email belum aktif.
+Future<String> mintaResetSandi(String email) async {
+  final res = await apiPost(
+    '/api/auth/lupa-sandi',
+    headers: headerJson(),
+    body: jsonEncode({'email': email.trim().toLowerCase()}),
+  );
+  final body = parseResponse(res);
+  final token = (body['reset_token'] ?? '').toString();
+  if (token.isEmpty) {
+    throw Exception('Token reset tidak diterima dari server');
+  }
+  return token;
+}
+
+/// Simpan kata sandi baru memakai token dari [mintaResetSandi].
+Future<void> resetSandi({
+  required String token,
+  required String sandiBaru,
+}) async {
+  final res = await apiPost(
+    '/api/auth/reset-sandi',
+    headers: headerJson(),
+    body: jsonEncode({'token': token, 'sandi_baru': sandiBaru}),
+  );
+  parseResponse(res);
+}

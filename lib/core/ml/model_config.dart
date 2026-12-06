@@ -28,12 +28,13 @@ class ModelConfig {
   /// Jumlah kelas output model daun.
   static const int leafNumClasses = 6;
 
-  /// Threshold confidence deteksi daun (objectness * class conf).
-  static double leafConfidenceThreshold = 0.60;
+  /// Threshold confidence "tinggi" untuk deteksi daun (objectness * class conf).
+  /// Deteksi di bawah nilai ini tetap ditampilkan, tetapi diberi tanda ⚠.
+  static double leafConfidenceThreshold = 0.50;
 
-  /// Confidence minimal agar deteksi daun diproses (sebelum NMS).
-  /// Deteksi di bawah 60% (0.60) ditolak karena dianggap bukan daun cabai.
-  static double leafMinObjectConfidence = 0.60;
+  /// Confidence minimal objectness agar kandidat daun diproses (sebelum NMS).
+  /// Sengaja rendah; ambang total dipisah di [minDetectionConfidence].
+  static double leafMinObjectConfidence = 0.25;
 
   // ──────────────────────────────────────────────────────────────────────────
   // Model Deteksi Buah – YOLOv5n
@@ -59,15 +60,33 @@ class ModelConfig {
   /// Jumlah anchor output YOLOv5n (shape [1, 6300, 5 + numClasses]).
   static const int yoloAnchors = 6300;
 
-  /// Threshold confidence deteksi buah (objectness * class conf).
-  static double fruitConfidenceThreshold = 0.60;
+  /// Threshold confidence "tinggi" untuk deteksi buah (objectness * class conf).
+  /// Deteksi di bawah nilai ini tetap ditampilkan, tetapi diberi tanda ⚠.
+  static double fruitConfidenceThreshold = 0.50;
 
   /// Threshold IoU untuk Non-Maximum Suppression.
   static double nmsIouThreshold = 0.45;
 
-  /// Confidence minimal agar deteksi buah diproses (sebelum NMS).
-  /// Deteksi di bawah 60% (0.60) ditolak karena dianggap bukan buah cabai.
-  static double fruitMinObjectConfidence = 0.60;
+  /// Confidence minimal objectness agar kandidat buah diproses (sebelum NMS).
+  /// Sengaja rendah; ambang total dipisah di [minDetectionConfidence].
+  static double fruitMinObjectConfidence = 0.25;
+
+  // ──────────────────────────────────────────────────────────────────────────
+  // Ambang keputusan
+  // ──────────────────────────────────────────────────────────────────────────
+
+  /// Confidence total minimal (objectness × class) agar sebuah deteksi
+  /// ditampilkan. Sebelumnya ambang ini ikut memakai 0.60 sehingga banyak
+  /// objek valid (0.30–0.60) dibuang dan aplikasi berkata "tidak terdeteksi".
+  static const double minDetectionConfidence = 0.30;
+
+  /// Confidence minimal agar auto-deteksi bagian tanaman memilih sebuah model.
+  /// Di bawah ini hasil dianggap terlalu lemah untuk dipercaya.
+  static const double autoDetectMinConfidence = 0.40;
+
+  /// Confidence minimal agar sebuah penyakit dianggap diagnosis utama.
+  /// Deteksi penyakit di bawah ambang ini hanya ditampilkan sebagai saran.
+  static const double diagnosisConfidenceThreshold = 0.40;
 
   // ──────────────────────────────────────────────────────────────────────────
   // Validasi kualitas gambar

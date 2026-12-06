@@ -1,15 +1,19 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field, field_validator
 import re
 
+from app.cloudinary_utils import CloudinaryUploadError, upload_ke_cloudinary
 from app.database import get_db_connection, row_to_dict
+from app.image_utils import kompres_gambar
 from app.security import verifikasi_token, hash_password, verify_password
 
 router = APIRouter(prefix="/api/pengguna", tags=["Pengguna"])
 
 _EMAIL_REGEX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
-_PROFIL_COLUMNS = "id, nama, email, nomor_hp, provinsi, kota, kecamatan, dibuat_pada"
+_PROFIL_COLUMNS = (
+    "id, nama, email, nomor_hp, provinsi, kota, kecamatan, foto_url, dibuat_pada"
+)
 
 
 def _profil_lengkap(pengguna: dict) -> bool:
@@ -102,6 +106,53 @@ def edit_profil(
         )
         pengguna = row_to_dict(cur, cur.fetchone())
         return {"pengguna": pengguna, "profil_lengkap": _profil_lengkap(pengguna)}
+
+
+@router.post("/me/foto")
+async def upload_foto_profil(
+    foto: UploadFile = File(...),
+    id_pengguna: str = Depends(verifikasi_token),
+):
+    """Unggah foto profil pengguna ke Cloudinary lalu simpan URL-nya."""
+    isi = await foto.read()
+    if not isi:
+        raise HTTPException(status_code=400, detail="File foto kosong")
+
+    try:
+        isi_terkompres = kompres_gambar(isi, kualitas=80, lebar_maksimal=800)
+    except Exception:
+        raise HTTPException(
+            status_code=400,
+            detail="File tidak dikenali sebagai gambar yang valid",
+        )
+
+    try:
+        url_foto = upload_ke_cloudinary(isi_terkompres, "foto_profil.jpg")
+    except CloudinaryUploadError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+    except Exception:
+        raise HTTPException(
+            status_code=502,
+            detail="Gagal mengunggah foto profil ke penyimpanan",
+        )
+
+    with get_db_connection() as conn:
+        cur = conn.cursor()
+        cur.execute(
+            f"""
+            UPDATE pengguna
+            SET foto_url = %s, diperbarui_pada = now()
+            WHERE id = %s
+            RETURNING {_PROFIL_COLUMNS}
+            """,
+            (url_foto, id_pengguna),
+        )
+        row = cur.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Pengguna tidak ditemukan")
+        pengguna = row_to_dict(cur, row)
+
+    return {"pesan": "Foto profil berhasil diperbarui", "pengguna": pengguna}
 
 
 @router.put("/me/ganti-sandi")

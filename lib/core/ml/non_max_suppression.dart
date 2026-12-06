@@ -25,10 +25,18 @@ class NonMaxSuppression {
     for (final candidate in sorted) {
       bool shouldKeep = true;
       for (final kept_ in kept) {
-        // Hanya bandingkan box dengan kelas yang sama
-        if (candidate.classIndex != kept_.classIndex) continue;
         final iou = _iou(candidate.boundingBox, kept_.boundingBox);
-        if (iou > iouThreshold) {
+        if (iou <= iouThreshold) continue;
+
+        // NMS per kelas: dua objek berbeda yang berdekatan tetap dipertahankan.
+        if (candidate.classIndex == kept_.classIndex) {
+          shouldKeep = false;
+          break;
+        }
+
+        // Kotak yang hampir identik tetapi beda kelas adalah duplikat
+        // (model ragu antar kelas). Simpan yang confidence-nya lebih tinggi.
+        if (iou >= 0.80) {
           shouldKeep = false;
           break;
         }

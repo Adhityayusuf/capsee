@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/app_text.dart';
 import '../../core/app_theme.dart';
+import '../../widgets/dashboard_header.dart';
 import '../../widgets/ui_kit.dart';
 
 // ─────────────────────────── URL gambar ───────────────────────────
@@ -143,7 +144,7 @@ class _PanduanScreenState extends State<PanduanScreen> {
   // ───────── AppBar ─────────
   PreferredSizeWidget _buildAppBar(BuildContext context) {
     return PreferredSize(
-      preferredSize: const Size.fromHeight(64),
+      preferredSize: Size.fromHeight(capseeHeaderHeight(context, base: 64)),
       child: Container(
         decoration: BoxDecoration(
           color: context.palette.surface.withValues(alpha: 0.95),

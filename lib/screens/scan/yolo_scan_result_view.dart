@@ -8,6 +8,7 @@ import '../../core/app_text.dart';
 import '../../core/app_theme.dart';
 import '../../core/ml/disease_data.dart';
 import '../../core/ml/inference_result.dart';
+import '../../core/ml/model_config.dart';
 import '../../models/treatment_recommendation.dart';
 import '../../widgets/ui_kit.dart';
 import 'treatment_recommendation_screen.dart';
@@ -401,8 +402,16 @@ class YoloScanResultView extends StatelessWidget {
             ),
           ),
           StatusBadge(
-            label: isHealthy ? 'Sehat' : 'Penyakit',
-            kind: isHealthy ? BadgeKind.success : BadgeKind.error,
+            label: isHealthy
+                ? 'Sehat'
+                : detection.isHighConfidence
+                    ? 'Penyakit'
+                    : 'Perlu Cek',
+            kind: isHealthy
+                ? BadgeKind.success
+                : detection.isHighConfidence
+                    ? BadgeKind.error
+                    : BadgeKind.warning,
           ),
         ],
       ),
@@ -504,6 +513,13 @@ class YoloScanResultView extends StatelessWidget {
               final deskripsi = info.description;
               final penanganan = info.treatment;
 
+              final classConfidence = result.detections
+                  .where((d) => d.className == cls && !d.isHealthy)
+                  .map((d) => d.confidence)
+                  .reduce(math.max);
+              final lowConfidence =
+                  classConfidence < ModelConfig.diagnosisConfidenceThreshold;
+
               return CapseeCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -514,6 +530,45 @@ class YoloScanResultView extends StatelessWidget {
                       subtitle: nama,
                     ),
                     const SizedBox(height: AppSpace.gapMd),
+                    if (lowConfidence) ...[
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(AppSpace.tile),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFEF3C7),
+                          borderRadius:
+                              BorderRadius.circular(AppSpace.radiusTile),
+                          border: Border.all(
+                            color: const Color(0xFFF59E0B)
+                                .withValues(alpha: .4),
+                          ),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Icon(
+                              Icons.info_outline_rounded,
+                              color: Color(0xFFB45309),
+                              size: 18,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Keyakinan model masih rendah '
+                                '(${(classConfidence * 100).toStringAsFixed(0)}%). '
+                                'Konfirmasi gejala secara manual sebelum '
+                                'melakukan penanganan.',
+                                style: AppText.bodySm(
+                                  context,
+                                  color: const Color(0xFF78350F),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: AppSpace.gapMd),
+                    ],
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.all(AppSpace.tile),

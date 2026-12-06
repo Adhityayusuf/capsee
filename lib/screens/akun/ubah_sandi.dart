@@ -85,11 +85,12 @@ class _UbahKataSandiScreenState extends State<UbahKataSandiScreen> {
     return Scaffold(
       backgroundColor: p.background,
       appBar: PreferredSize(
-        preferredSize: const Size.fromHeight(60),
+        preferredSize: Size.fromHeight(AppText.scaledSize(context, 60)),
         child: ClipRect(
           child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
             child: AppBar(
+              toolbarHeight: AppText.scaledSize(context, 60),
               backgroundColor: p.surface.withValues(alpha: 0.85),
               elevation: 0,
               scrolledUnderElevation: 0,
@@ -192,7 +193,9 @@ class _UbahKataSandiScreenState extends State<UbahKataSandiScreen> {
                       Navigator.of(context).push(
                         MaterialPageRoute(
                           builder: (_) => LupaSandiScreen(
-                            onSubmit: (_) async {},
+                            onSubmit: (email) async {
+                              return mintaResetSandi(email);
+                            },
                           ),
                         ),
                       );

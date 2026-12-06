@@ -6,12 +6,17 @@ import 'core/font_scale_scope.dart';
 import 'core/theme_mode_scope.dart';
 import 'screens/splash/splash_screen.dart';
 import 'services/api_client.dart';
+import 'services/local_notification_service.dart';
 import 'widgets/feature_tour.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initBaseUrl();
   FeatureTour.register();
+  await LocalNotificationService.init();
+  WidgetsBinding.instance.addPostFrameCallback(
+    (_) => LocalNotificationService.mintaIzin(),
+  );
 
   final appearance = await AppearancePreferences.load();
 

@@ -44,10 +44,10 @@ void main() {
       final detections = [
         det(left: 10, top: 10, right: 110, bottom: 110, confidence: 0.9),
         det(
-          left: 10,
-          top: 10,
-          right: 110,
-          bottom: 110,
+          left: 20,
+          top: 20,
+          right: 120,
+          bottom: 120,
           confidence: 0.8,
           classIndex: 1,
         ),
@@ -101,8 +101,8 @@ void main() {
     test('konfigurasi model daun memakai YOLOv5n', () {
       expect(ModelConfig.leafModelPath, 'assets/models/yolov5n-daun.tflite');
       expect(ModelConfig.leafInputSize, 320);
-      expect(ModelConfig.leafMinObjectConfidence, 0.60);
-      expect(ModelConfig.leafConfidenceThreshold, 0.60);
+      expect(ModelConfig.leafMinObjectConfidence, 0.25);
+      expect(ModelConfig.leafConfidenceThreshold, 0.50);
       expect(ModelConfig.leafLabels, [
         'Bacterial Spot',
         'Cercospora',
@@ -135,8 +135,8 @@ void main() {
     });
 
     test('urutan & jumlah label buah sesuai spesifikasi', () {
-      expect(ModelConfig.fruitMinObjectConfidence, 0.60);
-      expect(ModelConfig.fruitConfidenceThreshold, 0.60);
+      expect(ModelConfig.fruitMinObjectConfidence, 0.25);
+      expect(ModelConfig.fruitConfidenceThreshold, 0.50);
       expect(ModelConfig.fruitLabels, [
         'Anthracnose',
         'Fruit Fly',

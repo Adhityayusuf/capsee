@@ -109,7 +109,7 @@ class _RiwayatScanScreenState extends State<RiwayatScanScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted || !widget.isActive) return;
       _tourScheduled = true;
-      await FeatureTour.start(
+      final started = await FeatureTour.start(
         pageKey: 'riwayat_scan',
         keys: [
           _headerTourKey,
@@ -117,6 +117,7 @@ class _RiwayatScanScreenState extends State<RiwayatScanScreen> {
           if (widget.items.isNotEmpty) _itemTourKey,
         ],
       );
+      if (!started && mounted) _tourScheduled = false;
     });
   }
 
@@ -390,8 +391,8 @@ class _RiwayatScanScreenState extends State<RiwayatScanScreen> {
         ? diagnosis
         : (isSehat ? 'Sehat' : 'Tidak sehat');
     final bisaDibuka = (item.idScan ?? '').isNotEmpty;
-    return InkWell(
-      borderRadius: BorderRadius.circular(AppSpace.radiusCard),
+    return CapseeCard(
+      padding: const EdgeInsets.all(10),
       onTap: !bisaDibuka
           ? null
           : () {
@@ -401,31 +402,17 @@ class _RiwayatScanScreenState extends State<RiwayatScanScreen> {
                 ),
               );
             },
-      child: CapseeCard(
-        padding: const EdgeInsets.all(10),
-        child: Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(AppSpace.radiusTile),
-              child: hasUrl
-                  ? Image.network(
-                      item.urlGambar!,
-                      width: 56,
-                      height: 56,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => Container(
-                        width: 56,
-                        height: 56,
-                        color: p.surfaceAlt,
-                        child: Icon(
-                          Icons.image_not_supported_outlined,
-                          color: p.icon,
-                        ),
-                      ),
-                    )
-                  : file.existsSync()
-                  ? Image.file(file, width: 56, height: 56, fit: BoxFit.cover)
-                  : Container(
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppSpace.radiusTile),
+            child: hasUrl
+                ? Image.network(
+                    item.urlGambar!,
+                    width: 56,
+                    height: 56,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => Container(
                       width: 56,
                       height: 56,
                       color: p.surfaceAlt,
@@ -434,53 +421,64 @@ class _RiwayatScanScreenState extends State<RiwayatScanScreen> {
                         color: p.icon,
                       ),
                     ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          diagnosisLabel,
-                          style: AppText.body(
-                            context,
-                            color: p.title,
-                          ).copyWith(fontWeight: FontWeight.w700),
-                        ),
+                  )
+                : file.existsSync()
+                ? Image.file(file, width: 56, height: 56, fit: BoxFit.cover)
+                : Container(
+                    width: 56,
+                    height: 56,
+                    color: p.surfaceAlt,
+                    child: Icon(
+                      Icons.image_not_supported_outlined,
+                      color: p.icon,
+                    ),
+                  ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        diagnosisLabel,
+                        style: AppText.body(
+                          context,
+                          color: p.title,
+                        ).copyWith(fontWeight: FontWeight.w700),
                       ),
-                      if (bisaDibuka)
-                        Icon(
-                          Icons.chevron_right_rounded,
-                          size: 18,
-                          color: p.icon,
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    _format(item.scannedAt),
-                    style: AppText.caption(context),
-                  ),
-                ],
-              ),
+                    ),
+                    if (bisaDibuka)
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 18,
+                        color: p.icon,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  _format(item.scannedAt),
+                  style: AppText.caption(context),
+                ),
+              ],
             ),
-            StatusBadge(
-              label: isSehat
-                  ? 'Sehat'
-                  : isTidakSehat
-                  ? diagnosisLabel
-                  : 'Menunggu analisis',
-              kind: isSehat
-                  ? BadgeKind.success
-                  : isTidakSehat
-                  ? BadgeKind.error
-                  : BadgeKind.info,
-            ),
-          ],
-        ),
+          ),
+          StatusBadge(
+            label: isSehat
+                ? 'Sehat'
+                : isTidakSehat
+                ? diagnosisLabel
+                : 'Menunggu analisis',
+            kind: isSehat
+                ? BadgeKind.success
+                : isTidakSehat
+                ? BadgeKind.error
+                : BadgeKind.info,
+          ),
+        ],
       ),
     );
   }

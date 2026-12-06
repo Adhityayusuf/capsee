@@ -215,13 +215,14 @@ class _LahanPageState extends State<LahanPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted || !widget.isActive) return;
       _lahanTourScheduled = true;
-      await FeatureTour.start(
+      final started = await FeatureTour.start(
         pageKey: 'lahan',
         keys: [
           _addLandTourKey,
           if (_lahanList?.isNotEmpty ?? false) _landListTourKey,
         ],
       );
+      if (!started && mounted) _lahanTourScheduled = false;
     });
   }
 

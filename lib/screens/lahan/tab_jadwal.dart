@@ -80,7 +80,11 @@ class _AgendaItem {
 class TabJadwal extends StatefulWidget {
   final String idLahan;
 
-  const TabJadwal({super.key, required this.idLahan});
+  /// Dipanggil setelah jadwal ditandai selesai/dihapus agar halaman induk
+  /// dapat memuat ulang riwayat aktivitas asli.
+  final VoidCallback? onDataChanged;
+
+  const TabJadwal({super.key, required this.idLahan, this.onDataChanged});
 
   @override
   State<TabJadwal> createState() => _TabJadwalState();
@@ -1483,6 +1487,7 @@ class _TabJadwalState extends State<TabJadwal> with WidgetsBindingObserver {
       await selesaiPenyiraman(widget.idLahan, idJadwal);
       if (!mounted) return;
       showSuccessPopup(context, 'Jadwal siram ditandai selesai.');
+      widget.onDataChanged?.call();
       await _loadBackend();
     } catch (e) {
       if (!mounted) return;
@@ -1495,6 +1500,7 @@ class _TabJadwalState extends State<TabJadwal> with WidgetsBindingObserver {
       await selesaiPemupukan(widget.idLahan, idJadwal);
       if (!mounted) return;
       showSuccessPopup(context, 'Jadwal pupuk ditandai selesai.');
+      widget.onDataChanged?.call();
       await _loadBackend();
     } catch (e) {
       if (!mounted) return;
@@ -1507,6 +1513,7 @@ class _TabJadwalState extends State<TabJadwal> with WidgetsBindingObserver {
       await selesaiJadwalKegiatan(widget.idLahan, idJadwal);
       if (!mounted) return;
       showSuccessPopup(context, 'Kegiatan ditandai selesai.');
+      widget.onDataChanged?.call();
       await _loadBackend();
     } catch (e) {
       if (!mounted) return;

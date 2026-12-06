@@ -16,6 +16,7 @@ class YoloDetector {
   final int numClasses;
   final List<String> labels;
   final double minObjectConfidence;
+  final double minDetectionConfidence;
   final double confidenceThreshold;
   final int numAnchors;
   final double nmsIouThreshold;
@@ -29,6 +30,7 @@ class YoloDetector {
     required this.numClasses,
     required this.labels,
     required this.minObjectConfidence,
+    this.minDetectionConfidence = ModelConfig.minDetectionConfidence,
     required this.confidenceThreshold,
     this.numAnchors = ModelConfig.yoloAnchors,
     double? nmsIouThreshold,
@@ -111,9 +113,11 @@ class YoloDetector {
         }
       }
 
-      // Total confidence = objectness × class confidence
+      // Total confidence = objectness × class confidence.
+      // Filter total memakai ambang terpisah yang lebih rendah dari
+      // "confidence tinggi" agar deteksi valid tidak ikut terbuang.
       final totalConf = objConf * topClassConf;
-      if (totalConf < minObjectConfidence) continue;
+      if (totalConf < minDetectionConfidence) continue;
 
       // Konversi ke koordinat piksel gambar asli
       final coords = letterbox.toOriginalCoords(cx, cy, bw, bh);

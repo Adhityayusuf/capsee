@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 
 import '../core/app_colors.dart';
 
@@ -37,7 +37,7 @@ extension ActivityCategoryStyle on ActivityCategory {
   }
 }
 
-/// Satu chip kecil pada baris statistik footer (mis. "23°C", "Lengas 74%").
+/// Satu chip kecil pada baris statistik footer (mis. "23Â°C", "Lengas 74%").
 class StatItem {
   final IconData icon;
   final String label;

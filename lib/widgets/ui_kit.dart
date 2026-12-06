@@ -47,10 +47,15 @@ class CapseeCard extends StatelessWidget {
       child: child,
     );
     if (onTap == null) return card;
-    return InkWell(
-      borderRadius: BorderRadius.circular(AppSpace.radiusCard),
-      onTap: onTap,
-      child: card,
+    // Material transparan berukuran kartu mencegah efek ripple digambar di
+    // Material terdekat (mis. Scaffold) sehingga tidak menimpa header/logo.
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppSpace.radiusCard),
+        onTap: onTap,
+        child: card,
+      ),
     );
   }
 }
@@ -90,12 +95,13 @@ class SectionHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(title, style: AppText.subtitle(context)),
-              if (subtitle != null)
-                Text(subtitle!, style: AppText.caption(context)),
+              subtitle == null
+                  ? const SizedBox.shrink()
+                  : Text(subtitle!, style: AppText.caption(context)),
             ],
           ),
         ),
-        if (trailing != null) trailing!,
+        ?trailing,
       ],
     );
   }

@@ -26,6 +26,12 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: TambahLahanPage()));
     expect(find.text('Tambah Data Lahan'), findsOneWidget);
 
+    // Drain timer pending dari FeatureTour TambahLahanPage (timeout 3 detik
+    // setelah jeda 350ms) sebelum mengganti widget root.
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(seconds: 2));
+    }
+
     await tester.pumpWidget(
       MaterialApp(
         home: LandDetailScreen(
@@ -57,6 +63,11 @@ void main() {
     expect(find.text('Scan Tanaman'), findsOneWidget);
     expect(find.text('Galeri'), findsOneWidget);
     expect(find.text('Buah'), findsOneWidget);
+
+    // Drain timer pending dari FeatureTour LandDetailScreen.
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(seconds: 2));
+    }
   });
 
   testWidgets('Detail lahan bisa dibuka langsung pada tab Scan', (
@@ -83,5 +94,11 @@ void main() {
 
     expect(find.text('Gambar Scan'), findsOneWidget);
     expect(find.text('Hasil Scan Terakhir'), findsNothing);
+
+    // Drain timer pending (mis. retry FeatureTour) agar test binding bersih.
+    // FeatureTour.start memakai timeout 3 detik setelah jeda 350ms.
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(seconds: 2));
+    }
   });
 }

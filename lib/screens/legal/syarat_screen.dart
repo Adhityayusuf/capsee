@@ -15,8 +15,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../core/app_info.dart';
 import '../../core/app_text.dart';
 import '../../core/app_theme.dart';
+import '../../widgets/dashboard_header.dart';
 import '../../widgets/ui_kit.dart';
 
 const _kImgCabai =
@@ -175,7 +177,7 @@ class _SyaratScreenState extends State<SyaratScreen> {
   // ───────── AppBar ─────────
   PreferredSizeWidget _buildAppBar(BuildContext context) {
     return PreferredSize(
-      preferredSize: const Size.fromHeight(64),
+      preferredSize: Size.fromHeight(capseeHeaderHeight(context, base: 64)),
       child: Container(
         decoration: BoxDecoration(
           color: context.palette.surface.withValues(alpha: 0.95),
@@ -190,7 +192,7 @@ class _SyaratScreenState extends State<SyaratScreen> {
         child: SafeArea(
           bottom: false,
           child: SizedBox(
-            height: 64,
+            height: capseeHeaderHeight(context, base: 64),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Row(
@@ -231,17 +233,15 @@ class _SyaratScreenState extends State<SyaratScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const StatusBadge(
-          label: 'Versi Dokumen: 2.4.0',
+        StatusBadge(
+          label: 'Versi Dokumen: ${AppInfo.version}',
           kind: BadgeKind.success,
         ),
         const SizedBox(height: 4),
         Text('Syarat & Ketentuan', style: AppText.display(context)),
         const SizedBox(height: 4),
-        Text(
-          'Terakhir diperbarui: 15 Mei 2024',
-          style: AppText.caption(context, color: context.palette.hint),
-        ),
+        Text('Terakhir diperbarui: 3 Desember 2026',
+            style: AppText.caption(context, color: context.palette.hint)),
       ],
     );
   }
@@ -376,7 +376,7 @@ class _SyaratScreenState extends State<SyaratScreen> {
   // ───────── Navigator pasal ─────────
   Widget _buildNavPills() {
     return SizedBox(
-      height: 36,
+      height: AppText.scaledSize(context, 36).clamp(36.0, 56.0).toDouble(),
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         clipBehavior: Clip.none,
@@ -391,16 +391,11 @@ class _SyaratScreenState extends State<SyaratScreen> {
             child: Container(
               alignment: Alignment.center,
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text(
-                _navLabels[i],
-                style: _ts(
-                  context,
-                  12,
-                  16,
-                  FontWeight.w600,
-                  context.palette.subtitle,
-                ),
-              ),
+              child: Text(_navLabels[i],
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _ts(context, 12, 16, FontWeight.w600,
+                      context.palette.subtitle)),
             ),
           ),
         ),

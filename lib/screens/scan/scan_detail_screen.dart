@@ -57,12 +57,14 @@ class _ScanDetailScreenState extends State<ScanDetailScreen> {
     return Scaffold(
       backgroundColor: dashboardBackgroundColor(context),
       appBar: PreferredSize(
-        preferredSize: Size.fromHeight(DashboardHeader.preferredHeight(context)),
+        preferredSize: Size.fromHeight(capseeHeaderHeight(context)),
         child: SafeArea(
           bottom: false,
           child: DashboardHeader(
             title: 'Hasil Scan',
-            onBack: () => Navigator.maybePop(context),
+            onBack: () {
+              if (Navigator.of(context).canPop()) Navigator.maybePop(context);
+            },
           ),
         ),
       ),

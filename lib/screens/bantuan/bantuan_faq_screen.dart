@@ -56,7 +56,7 @@ class _BantuanFaqScreenState extends State<BantuanFaqScreen> {
       'question':
           'Mengapa hasil pemindaian menampilkan status \'Kondisi Tidak Terdefinisi\'?',
       'answer':
-          'Status ini terjadi sebagai mekanisme pengaman (fail-safe) saat model visi komputer tidak memperoleh kepastian minimum (di bawah ambang 65%). Faktor penyebab umumnya meliputi:\n\n• Lensa kamera buram atau mengalami goncangan saat rana ditekan.\n• Silau cahaya matahari langsung (overexposure) yang menghapus kontras urat daun.\n• Objek bukan merupakan dedaunan famili solanaceae / tanaman cabai.',
+          'Status ini muncul saat model visi komputer tidak menemukan objek yang cukup yakin (di bawah ambang 30%). Faktor penyebab umumnya meliputi:\n\n• Bagian tanaman yang dipilih tidak sesuai (misalnya daun diperiksa dengan mode Buah). Gunakan mode Otomatis agar Capsee memilih model yang tepat.\n• Lensa kamera buram atau mengalami goncangan saat rana ditekan.\n• Silau cahaya matahari langsung (overexposure) yang menghapus kontras urat daun.\n• Objek terlalu jauh/kecil di dalam bingkai.\n• Objek bukan merupakan tanaman cabai.',
     },
     {
       'category': 'Akun & Sensor',

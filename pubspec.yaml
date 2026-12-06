@@ -44,6 +44,9 @@ dependencies:
   # TFLite & image processing untuk inferensi model ML on-device
   tflite_flutter: 0.12.1
   image: ^4.3.0
+  pdf: ^3.13.1
+  printing: ^5.15.1
+  flutter_local_notifications: ^18.0.1
 
 dev_dependencies:
   flutter_test:

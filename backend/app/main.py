@@ -45,14 +45,30 @@ def _log_db_target() -> None:
     except Exception:
         print("[capsee] DB target: tidak terbaca (cek DATABASE_URL)")
 
-    # Migrasi ringan agar DB lama langsung memiliki kolom foto lahan.
+    # Migrasi ringan agar DB lama langsung memiliki kolom foto lahan & foto profil.
     try:
         from app.database import get_db_connection
         with get_db_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute("ALTER TABLE lahan ADD COLUMN IF NOT EXISTS foto_url TEXT")
+                cur.execute("ALTER TABLE pengguna ADD COLUMN IF NOT EXISTS foto_url TEXT")
     except Exception as exc:
         print(f"[capsee] Migrasi foto_url dilewati: {exc}")
+
+    # Dukung notifikasi dari jadwal kegiatan manual.
+    try:
+        from app.database import get_db_connection
+        with get_db_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "ALTER TABLE notifikasi DROP CONSTRAINT IF EXISTS notifikasi_jenis_check"
+                )
+                cur.execute(
+                    "ALTER TABLE notifikasi ADD CONSTRAINT notifikasi_jenis_check "
+                    "CHECK (jenis IN ('siram', 'pupuk', 'scan_ulang', 'cuaca', 'kegiatan'))"
+                )
+    except Exception as exc:
+        print(f"[capsee] Migrasi jenis notifikasi dilewati: {exc}")
 
 
 @app.get("/")
