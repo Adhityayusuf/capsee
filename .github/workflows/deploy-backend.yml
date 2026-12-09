@@ -1,0 +1,45 @@
+name: Deploy Capsee Backend
+
+on:
+  push:
+    branches:
+      - develop
+    paths:
+      - "backend/**"
+      - "deploy/**"
+      - ".github/workflows/deploy-backend.yml"
+
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploy backend via SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_DEPLOY_KEY }}
+          port: ${{ secrets.SSH_PORT }}
+          script_stop: true
+          script: |
+            set -euo pipefail
+
+            APP_DIR="/opt/capsee"
+            BRANCH="develop"
+
+            sudo -u capsee git -C "$APP_DIR" fetch origin "$BRANCH"
+            sudo -u capsee git -C "$APP_DIR" checkout "$BRANCH"
+            sudo -u capsee git -C "$APP_DIR" pull --ff-only origin "$BRANCH"
+
+            sudo -u capsee "$APP_DIR/backend/venv/bin/pip" install \
+              -r "$APP_DIR/backend/requirements.txt" \
+              --quiet
+
+            sudo systemctl restart capsee-backend
+            sudo systemctl is-active --quiet capsee-backend
+
+            echo "Deploy berhasil:"
+            sudo -u capsee git -C "$APP_DIR" rev-parse --short HEAD
