@@ -8,7 +8,6 @@ import '../../core/app_text.dart';
 import '../../core/app_theme.dart';
 import '../../core/ml/disease_data.dart';
 import '../../core/ml/inference_result.dart';
-import '../../core/ml/model_config.dart';
 import '../../models/treatment_recommendation.dart';
 import '../../widgets/ui_kit.dart';
 import 'treatment_recommendation_screen.dart';
@@ -17,9 +16,9 @@ import 'treatment_recommendation_screen.dart';
 ///
 /// Menampilkan:
 /// - Gambar dengan bounding box overlay.
-/// - Ringkasan deteksi (total, keyakinan tinggi/rendah).
-/// - Peringatan confidence rendah / tidak ada deteksi.
-/// - Daftar deteksi (kelas + confidence).
+/// - Ringkasan jumlah deteksi.
+/// - Peringatan saat tidak ada deteksi.
+/// - Daftar deteksi berdasarkan kelas sehat atau penyakit.
 /// - Deskripsi penyakit dari database & tombol rekomendasi penanganan.
 /// - Jumlah deteksi per kelas & informasi model.
 class YoloScanResultView extends StatelessWidget {
@@ -103,10 +102,6 @@ class YoloScanResultView extends StatelessWidget {
             const SizedBox(height: AppSpace.gapMd),
             _buildNoDetectionCard(context, p),
           ] else ...[
-            if (result.hasLowConfidence) ...[
-              const SizedBox(height: AppSpace.gapMd),
-              _buildLowConfidenceWarning(context, p),
-            ],
             const SizedBox(height: AppSpace.gapMd),
             _buildDetectionList(context, p),
             if (!result.isHealthy) ...[
@@ -177,8 +172,6 @@ class YoloScanResultView extends StatelessWidget {
 
   Widget _buildSummaryCard(BuildContext context, AppPalette p) {
     final totalDetections = result.detections.length;
-    final highConf = result.detections.where((d) => d.isHighConfidence).length;
-    final lowConf = totalDetections - highConf;
 
     return CapseeCard(
       child: Column(
@@ -198,35 +191,13 @@ class YoloScanResultView extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpace.gapMd),
-          Row(
-            children: [
-              _summaryMetric(
-                context,
-                p,
-                label: 'Total Deteksi',
-                value: '$totalDetections',
-                color: p.accent,
-                icon: Icons.layers_rounded,
-              ),
-              const SizedBox(width: 8),
-              _summaryMetric(
-                context,
-                p,
-                label: 'Keyakinan Tinggi',
-                value: '$highConf',
-                color: const Color(0xFF16A34A),
-                icon: Icons.verified_rounded,
-              ),
-              const SizedBox(width: 8),
-              _summaryMetric(
-                context,
-                p,
-                label: 'Keyakinan Rendah',
-                value: '$lowConf',
-                color: p.error,
-                icon: Icons.warning_rounded,
-              ),
-            ],
+          _summaryMetric(
+            context,
+            p,
+            label: 'Total Deteksi',
+            value: '$totalDetections',
+            color: p.accent,
+            icon: Icons.layers_rounded,
           ),
         ],
       ),
@@ -241,26 +212,25 @@ class YoloScanResultView extends StatelessWidget {
     required Color color,
     required IconData icon,
   }) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: .10),
-          borderRadius: BorderRadius.circular(AppSpace.radiusTile),
-        ),
-        child: Column(
-          children: [
-            Icon(icon, color: color, size: 18),
-            const SizedBox(height: 4),
-            Text(value, style: AppText.title(context, color: color)),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              style: AppText.micro(context),
-            ),
-          ],
-        ),
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .10),
+        borderRadius: BorderRadius.circular(AppSpace.radiusTile),
+      ),
+      child: Column(
+        children: [
+          Icon(icon, color: color, size: 18),
+          const SizedBox(height: 4),
+          Text(value, style: AppText.title(context, color: color)),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            style: AppText.micro(context),
+          ),
+        ],
       ),
     );
   }
@@ -286,35 +256,6 @@ class YoloScanResultView extends StatelessWidget {
               'Silakan ambil gambar ulang dengan fokus yang lebih jelas '
               'pada $plantPartLabel.',
               style: AppText.body(context, color: p.error),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ── Peringatan confidence rendah ──────────────────────────────────────────
-
-  Widget _buildLowConfidenceWarning(BuildContext context, AppPalette p) {
-    return Container(
-      padding: const EdgeInsets.all(AppSpace.tile),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFEF3C7),
-        borderRadius: BorderRadius.circular(AppSpace.radiusCard),
-        border: Border.all(
-          color: const Color(0xFFF59E0B).withValues(alpha: .4),
-        ),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Icon(Icons.warning_rounded, color: Color(0xFFB45309), size: 20),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              'Beberapa deteksi memiliki tingkat keyakinan rendah (ditandai ⚠). '
-              'Ambil gambar ulang untuk memperoleh hasil yang lebih akurat.',
-              style: AppText.bodySm(context, color: const Color(0xFF78350F)),
             ),
           ),
         ],
@@ -381,37 +322,13 @@ class YoloScanResultView extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Text(detection.className, style: AppText.subtitle(context)),
-                    if (!detection.isHighConfidence) ...[
-                      const SizedBox(width: 4),
-                      const Icon(
-                        Icons.warning_rounded,
-                        color: Color(0xFFB45309),
-                        size: 14,
-                      ),
-                    ],
-                  ],
-                ),
-                Text(
-                  'Conf: ${detection.confidencePercent.toStringAsFixed(1)}%',
-                  style: AppText.micro(context),
-                ),
+                Text(detection.className, style: AppText.subtitle(context)),
               ],
             ),
           ),
           StatusBadge(
-            label: isHealthy
-                ? 'Sehat'
-                : detection.isHighConfidence
-                    ? 'Penyakit'
-                    : 'Perlu Cek',
-            kind: isHealthy
-                ? BadgeKind.success
-                : detection.isHighConfidence
-                    ? BadgeKind.error
-                    : BadgeKind.warning,
+            label: isHealthy ? 'Sehat' : 'Penyakit',
+            kind: isHealthy ? BadgeKind.success : BadgeKind.error,
           ),
         ],
       ),
@@ -513,13 +430,6 @@ class YoloScanResultView extends StatelessWidget {
               final deskripsi = info.description;
               final penanganan = info.treatment;
 
-              final classConfidence = result.detections
-                  .where((d) => d.className == cls && !d.isHealthy)
-                  .map((d) => d.confidence)
-                  .reduce(math.max);
-              final lowConfidence =
-                  classConfidence < ModelConfig.diagnosisConfidenceThreshold;
-
               return CapseeCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -530,54 +440,17 @@ class YoloScanResultView extends StatelessWidget {
                       subtitle: nama,
                     ),
                     const SizedBox(height: AppSpace.gapMd),
-                    if (lowConfidence) ...[
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(AppSpace.tile),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFEF3C7),
-                          borderRadius:
-                              BorderRadius.circular(AppSpace.radiusTile),
-                          border: Border.all(
-                            color: const Color(0xFFF59E0B)
-                                .withValues(alpha: .4),
-                          ),
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Icon(
-                              Icons.info_outline_rounded,
-                              color: Color(0xFFB45309),
-                              size: 18,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'Keyakinan model masih rendah '
-                                '(${(classConfidence * 100).toStringAsFixed(0)}%). '
-                                'Konfirmasi gejala secara manual sebelum '
-                                'melakukan penanganan.',
-                                style: AppText.bodySm(
-                                  context,
-                                  color: const Color(0xFF78350F),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: AppSpace.gapMd),
-                    ],
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.all(AppSpace.tile),
                       decoration: BoxDecoration(
                         color: p.error.withValues(alpha: 0.08),
-                        borderRadius:
-                            BorderRadius.circular(AppSpace.radiusTile),
-                        border:
-                            Border.all(color: p.error.withValues(alpha: 0.2)),
+                        borderRadius: BorderRadius.circular(
+                          AppSpace.radiusTile,
+                        ),
+                        border: Border.all(
+                          color: p.error.withValues(alpha: 0.2),
+                        ),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -603,15 +476,12 @@ class YoloScanResultView extends StatelessWidget {
                       const SizedBox(height: AppSpace.gapMd),
                       Text(
                         'Ciri-Ciri Gejala (Database):',
-                        style: AppText.caption(context).copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+                        style: AppText.caption(
+                          context,
+                        ).copyWith(fontWeight: FontWeight.w700),
                       ),
                       const SizedBox(height: 6),
-                      Text(
-                        deskripsi,
-                        style: AppText.body(context),
-                      ),
+                      Text(deskripsi, style: AppText.body(context)),
                     ],
                     const SizedBox(height: AppSpace.gapMd),
                     SizedBox(
@@ -625,10 +495,10 @@ class YoloScanResultView extends StatelessWidget {
                         onPressed: () {
                           final topConf = result.detections.isNotEmpty
                               ? (result.detections
-                                          .map((d) => d.confidence)
-                                          .reduce(math.max) *
-                                      100)
-                                  .toInt()
+                                            .map((d) => d.confidence)
+                                            .reduce(math.max) *
+                                        100)
+                                    .toInt()
                               : 85;
                           Navigator.of(context).push(
                             MaterialPageRoute(
@@ -688,19 +558,8 @@ class YoloScanResultView extends StatelessWidget {
             'Kelas tersedia',
             availableLabels.length.toString(),
           ),
-          _infoRow(
-            context,
-            p,
-            'Semua kelas',
-            availableLabels.join(', '),
-          ),
+          _infoRow(context, p, 'Semua kelas', availableLabels.join(', ')),
           _infoRow(context, p, 'Input', '$inputSize × $inputSize piksel'),
-          _infoRow(
-            context,
-            p,
-            'Conf. threshold',
-            '${(confidenceThreshold * 100).toStringAsFixed(0)}%',
-          ),
           _infoRow(context, p, 'Inferensi', 'On-device (offline)'),
         ],
       ),
@@ -803,7 +662,6 @@ class _YoloBoundingBoxPainter extends CustomPainter {
     for (final detection in detections) {
       final box = detection.boundingBox;
       final isHealthy = detection.isHealthy;
-      final isHighConf = detection.isHighConfidence;
 
       // Konversi ke koordinat display
       final left = box.left * scale + offsetX;
@@ -815,9 +673,7 @@ class _YoloBoundingBoxPainter extends CustomPainter {
       // Warna bounding box
       final color = isHealthy
           ? const Color(0xFF16A34A)
-          : isHighConf
-              ? const Color(0xFFDC2626)
-              : const Color(0xFFF59E0B);
+          : const Color(0xFFDC2626);
 
       // Gambar border box
       final boxPaint = Paint()
@@ -829,9 +685,7 @@ class _YoloBoundingBoxPainter extends CustomPainter {
       // Background label
       const labelPadH = 4.0;
       const labelPadV = 2.0;
-      final label =
-          '${detection.className} ${detection.confidencePercent.toStringAsFixed(0)}%'
-          '${!isHighConf ? ' ⚠' : ''}';
+      final label = detection.className;
 
       final tp = TextPainter(
         text: TextSpan(
