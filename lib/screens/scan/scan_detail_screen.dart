@@ -111,7 +111,6 @@ class _ScanDetailScreenState extends State<ScanDetailScreen> {
       'T',
       ' ',
     );
-    final skor = scan['skor_keyakinan']?.toString() ?? '-';
     final bagian = (scan['bagian_tanaman'] ?? '-').toString();
     final labelHasil = (scan['label_hasil'] ?? '').toString().trim();
     final url = (scan['url_gambar'] ?? '').toString();
@@ -166,7 +165,6 @@ class _ScanDetailScreenState extends State<ScanDetailScreen> {
               _baris('Tanggal', tanggal.isEmpty ? '-' : tanggal),
               _baris('Bagian tanaman', bagian),
               if (labelHasil.isNotEmpty) _baris('Diagnosis model', labelHasil),
-              _baris('Keyakinan AI', '$skor%'),
               if (penyakit != null) ...[
                 const Divider(height: 20),
                 Text(
@@ -189,7 +187,8 @@ class _ScanDetailScreenState extends State<ScanDetailScreen> {
             ],
           ),
         ),
-        if (penyakit != null && (penyakit['penanganan'] ?? '').toString().trim().isNotEmpty) ...[
+        if (penyakit != null &&
+            (penyakit['penanganan'] ?? '').toString().trim().isNotEmpty) ...[
           const SizedBox(height: AppSpace.gapMd),
           const SectionHeader(
             icon: Icons.medical_services_outlined,

@@ -527,6 +527,26 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
         final detector = LeafDetector();
         final leafResult = await detector.detect(bytes);
         if (!mounted) return;
+        setState(() => _isAnalyzing = false);
+
+        // Jika tidak ada deteksi sama sekali, hindari reduce pada list kosong
+        // dan tampilkan alur validasi gagal seperti pada inferensi buah.
+        if (leafResult.isEmpty) {
+          await Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => ScanValidasiGagalScreen(
+                kind: ScanProblemKind.invalidLeaf,
+                customMessage:
+                    'Belum ditemukan objek daun cabai yang dapat dikenali. '
+                    'Silakan ambil gambar ulang.',
+                onAmbilUlang: _openScanCamera,
+                onPilihLain: () => _pickFromGallery(),
+              ),
+            ),
+          );
+          return;
+        }
+
         setState(() {
           _isAnalyzing = false;
           _hasilStatusModel = leafResult.isHealthy ? 'sehat' : 'tidak_sehat';
@@ -613,8 +633,7 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
 
         setState(() {
           _isAnalyzing = false;
-          _hasilStatusModel =
-              fruitResult.isHealthy ? 'sehat' : 'tidak_sehat';
+          _hasilStatusModel = fruitResult.isHealthy ? 'sehat' : 'tidak_sehat';
           _hasilLabelModel = fruitResult.detections
               .map((detection) => detection.className)
               .toSet()
@@ -658,25 +677,28 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
           _scanKeterangan = null;
         });
         if (!mounted) return;
-        await Navigator.of(context).push(MaterialPageRoute(
-          builder: (_) => ScanValidasiGagalScreen(
-            kind: _bagianTanaman == 'daun'
-                ? ScanProblemKind.invalidLeaf
-                : ScanProblemKind.invalidFruit,
-            customMessage:
-                'Capsee hanya dapat memeriksa daun atau buah cabai. '
-                'Ambil gambar tanaman cabai dan pastikan bagian tersebut '
-                'terlihat jelas di dalam bingkai.',
-            onAmbilUlang: _openScanCamera,
-            onPilihLain: _pickFromGallery,
+        await Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => ScanValidasiGagalScreen(
+              kind: _bagianTanaman == 'daun'
+                  ? ScanProblemKind.invalidLeaf
+                  : ScanProblemKind.invalidFruit,
+              customMessage:
+                  'Capsee hanya dapat memeriksa daun atau buah cabai. '
+                  'Ambil gambar tanaman cabai dan pastikan bagian tersebut '
+                  'terlihat jelas di dalam bingkai.',
+              onAmbilUlang: _openScanCamera,
+              onPilihLain: _pickFromGallery,
+            ),
           ),
-        ));
+        );
         return;
       }
 
       // Bedakan gagal memuat model dengan kegagalan inference lainnya.
       final errorMsg = e.toString();
-      final isModelLoadFailure = errorMsg.contains('assets/models') ||
+      final isModelLoadFailure =
+          errorMsg.contains('assets/models') ||
           errorMsg.contains('Gagal memuat model TFLite');
       if (isModelLoadFailure) {
         _showError(
@@ -687,15 +709,17 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
         );
       } else {
         if (!mounted) return;
-        await Navigator.of(context).push(MaterialPageRoute(
-          builder: (_) => ScanValidasiGagalScreen(
-            kind: ScanProblemKind.inferenceError,
-            customMessage:
-                'Terjadi kesalahan saat memproses gambar: ${pesanError(e)}',
-            onAmbilUlang: _openScanCamera,
-            onPilihLain: _pickFromGallery,
+        await Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => ScanValidasiGagalScreen(
+              kind: ScanProblemKind.inferenceError,
+              customMessage:
+                  'Terjadi kesalahan saat memproses gambar: ${pesanError(e)}',
+              onAmbilUlang: _openScanCamera,
+              onPilihLain: _pickFromGallery,
+            ),
           ),
-        ));
+        );
       }
     } finally {
       if (mounted && _isAnalyzing) {
@@ -743,9 +767,9 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
             child: switch (_tabIndex) {
               0 => _buildScanTab(),
               1 => TabJadwal(
-                  idLahan: _land.id ?? '',
-                  onDataChanged: () => _loadRiwayat(showLoading: true),
-                ),
+                idLahan: _land.id ?? '',
+                onDataChanged: () => _loadRiwayat(showLoading: true),
+              ),
               _ => _buildRiwayatTab(),
             },
           ),
@@ -917,14 +941,11 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
           ),
           const SizedBox(height: 6),
           Center(
-            child: Text(
-              switch (_bagianTanaman) {
-                'daun' => '2 / 3  •  Geser untuk memilih buah',
-                'buah' => '3 / 3  •  Geser untuk memilih otomatis',
-                _ => '1 / 3  •  Bagian tanaman dideteksi otomatis',
-              },
-              style: AppText.caption(context, color: p.hint),
-            ),
+            child: Text(switch (_bagianTanaman) {
+              'daun' => '2 / 3  •  Geser untuk memilih buah',
+              'buah' => '3 / 3  •  Geser untuk memilih otomatis',
+              _ => '1 / 3  •  Bagian tanaman dideteksi otomatis',
+            }, style: AppText.caption(context, color: p.hint)),
           ),
           const SizedBox(height: 16),
           Text('Petak yang bermasalah', style: AppText.body(context)),
@@ -1062,16 +1083,9 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
   Widget _buildScanPlotCard() {
     final p = context.palette;
     return CapseeCard(
-      border: Border.all(
-        color: p.accent.withValues(alpha: .35),
-        width: 1.5,
-      ),
+      border: Border.all(color: p.accent.withValues(alpha: .35), width: 1.5),
       boxShadow: [
-        BoxShadow(
-          color: p.shadow,
-          blurRadius: 14,
-          offset: const Offset(0, 4),
-        ),
+        BoxShadow(color: p.shadow, blurRadius: 14, offset: const Offset(0, 4)),
         BoxShadow(
           color: p.accent.withValues(alpha: .06),
           blurRadius: 8,
@@ -1099,10 +1113,7 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
                   _land.name,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: AppText.headline(
-                    context,
-                    color: p.title,
-                  ).copyWith(
+                  style: AppText.headline(context, color: p.title).copyWith(
                     fontSize: 18,
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.2,
@@ -1171,14 +1182,11 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
           const SizedBox(height: 14),
           Text('Keterangan Scan', style: AppText.body(context)),
           const SizedBox(height: 8),
-          _scanInfoRow(
-            'Bagian tanaman',
-            switch (bagian) {
-              'daun' => 'Daun',
-              'buah' => 'Buah',
-              _ => 'Otomatis',
-            },
-          ),
+          _scanInfoRow('Bagian tanaman', switch (bagian) {
+            'daun' => 'Daun',
+            'buah' => 'Buah',
+            _ => 'Otomatis',
+          }),
           _scanInfoRow('Petak', 'Petak $petak'),
           _scanInfoRow(
             'Catatan',
@@ -1566,16 +1574,9 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
     final land = _land;
     final p = context.palette;
     return CapseeCard(
-      border: Border.all(
-        color: p.accent.withValues(alpha: .35),
-        width: 1.5,
-      ),
+      border: Border.all(color: p.accent.withValues(alpha: .35), width: 1.5),
       boxShadow: [
-        BoxShadow(
-          color: p.shadow,
-          blurRadius: 14,
-          offset: const Offset(0, 4),
-        ),
+        BoxShadow(color: p.shadow, blurRadius: 14, offset: const Offset(0, 4)),
         BoxShadow(
           color: p.accent.withValues(alpha: .06),
           blurRadius: 8,
@@ -1605,15 +1606,13 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
                         land.name,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: AppText.headline(
-                          context,
-                          color: p.title,
-                        ).copyWith(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.2,
-                          height: 1.25,
-                        ),
+                        style: AppText.headline(context, color: p.title)
+                            .copyWith(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.2,
+                              height: 1.25,
+                            ),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -1931,10 +1930,7 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
             ),
             pw.Text(
               'Diekspor: $waktuEkspor',
-              style: const pw.TextStyle(
-                fontSize: 9,
-                color: PdfColors.grey700,
-              ),
+              style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700),
             ),
             pw.SizedBox(height: 12),
             pw.Divider(color: PdfColors.green200),
@@ -1976,10 +1972,7 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
             pw.SizedBox(height: 8),
             pw.Text(
               'Dibuat otomatis oleh aplikasi Capsee.',
-              style: const pw.TextStyle(
-                fontSize: 8,
-                color: PdfColors.grey600,
-              ),
+              style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600),
             ),
           ],
         ),

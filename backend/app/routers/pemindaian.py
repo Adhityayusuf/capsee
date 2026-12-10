@@ -1,3 +1,4 @@
+import math
 import uuid
 from datetime import date, timedelta
 from typing import Literal, Optional
@@ -28,8 +29,118 @@ _CLASS_TO_DISEASE_NAME: dict[str, str] = {
     "White Spot":           "Bercak Putih (Embun Tepung)",
     "Anthracnose":          "Antraknosa",
     "Fruit Fly":            "Lalat Buah",
-    "Fruit Rot":            "Busuk Buah",
+    "Fruit Rot":             "Busuk Buah",
 }
+
+_ALLOWED_MODEL_LABELS: dict[str, frozenset[str]] = {
+    "daun": frozenset({
+        "Bacterial Spot",
+        "Cercospora",
+        "Healthy Leaf",
+        "Leaf Curl",
+        "Nutrition Deficiency",
+        "White Spot",
+    }),
+    "buah": frozenset({
+        "Anthracnose",
+        "Fruit Fly",
+        "Fruit Rot",
+        "Healthy Fruit",
+    }),
+}
+
+_HEALTHY_LABEL_BY_PART = {
+    "daun": "Healthy Leaf",
+    "buah": "Healthy Fruit",
+}
+
+
+def _canonicalize_model_labels(
+    value: str | None,
+    bagian_tanaman: str,
+    field_name: str,
+) -> tuple[str, ...] | None:
+    """Validate and canonicalize comma-separated client model labels.
+
+    Labels are compared order-insensitively, deduplicated, and returned in a
+    deterministic order so `nama_kelas` and `label_hasil` cannot disagree only
+    because the client sent a different order.
+    """
+    if value is None:
+        return None
+
+    tokens = [part.strip() for part in value.split(",")]
+    if not tokens or any(not token for token in tokens):
+        raise HTTPException(
+            status_code=422,
+            detail=f"{field_name} berisi label kosong.",
+        )
+
+    allowed = _ALLOWED_MODEL_LABELS[bagian_tanaman]
+    unknown = sorted(set(tokens) - allowed)
+    if unknown:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"Label model tidak valid untuk bagian tanaman '{bagian_tanaman}': "
+                f"{', '.join(unknown)}."
+            ),
+        )
+
+    return tuple(sorted(set(tokens)))
+
+
+def _validated_scan_metadata(
+    bagian_tanaman: str,
+    nama_kelas: str | None,
+    label_hasil: str | None,
+    status_hasil: str | None,
+    skor_keyakinan: float | None,
+) -> tuple[str, str, str | None]:
+    """Validate client metadata and derive the authoritative stored status."""
+    nama_tokens = _canonicalize_model_labels(
+        nama_kelas,
+        bagian_tanaman,
+        "nama_kelas",
+    )
+    label_tokens = _canonicalize_model_labels(
+        label_hasil,
+        bagian_tanaman,
+        "label_hasil",
+    )
+
+    if nama_tokens is not None and label_tokens is not None and nama_tokens != label_tokens:
+        raise HTTPException(
+            status_code=422,
+            detail="nama_kelas dan label_hasil tidak cocok.",
+        )
+
+    tokens = label_tokens or nama_tokens
+    if not tokens:
+        raise HTTPException(
+            status_code=422,
+            detail="Label hasil inferensi wajib dikirim.",
+        )
+
+    canonical_label = ", ".join(tokens)
+    healthy_label = _HEALTHY_LABEL_BY_PART[bagian_tanaman]
+    derived_status = "sehat" if all(token == healthy_label for token in tokens) else "tidak_sehat"
+
+    if status_hasil is not None and status_hasil != derived_status:
+        raise HTTPException(
+            status_code=422,
+            detail="status_hasil tidak sesuai dengan label hasil inferensi.",
+        )
+
+    if skor_keyakinan is not None and (
+        not math.isfinite(skor_keyakinan) or not 0 <= skor_keyakinan <= 100
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="skor_keyakinan harus berada dalam rentang 0 sampai 100.",
+        )
+
+    return canonical_label, derived_status, skor_keyakinan
 
 
 def _normalize_kelas(label: str) -> str:
@@ -127,6 +238,16 @@ async def buat_pemindaian(
     #    kosong / milik orang lain / tidak ada.
     if not id_lahan or not id_lahan.strip():
         raise HTTPException(status_code=400, detail="Pilih lahan dulu sebelum scan")
+
+    # Validasi metadata inferensi sebelum membaca atau mengupload gambar.
+    label, status_hasil, keyakinan = _validated_scan_metadata(
+        bagian_tanaman=bagian_tanaman,
+        nama_kelas=nama_kelas,
+        label_hasil=label_hasil,
+        status_hasil=status_hasil,
+        skor_keyakinan=skor_keyakinan,
+    )
+
     with get_db_connection() as conn:
         pastikan_lahan_milik_pengguna(conn.cursor(), id_lahan, id_pengguna)
 
@@ -165,13 +286,12 @@ async def buat_pemindaian(
         # Pastikan lahan masih milik pengguna setelah upload selesai
         pastikan_lahan_milik_pengguna(cur, id_lahan, id_pengguna)
 
-        # Tentukan status dan id_penyakit dari nama kelas yang dikirim Flutter
-        label = label_hasil or nama_kelas
-        if status_hasil is None:
-            status_hasil = "sehat" if label in _HEALTHY_LABELS else "tidak_sehat"
-
-        id_penyakit = None if status_hasil == "sehat" else _resolve_id_penyakit(cur, label)
-        keyakinan = skor_keyakinan if skor_keyakinan is not None else 0.0
+        # Metadata sudah divalidasi dan status diturunkan server-side.
+        id_penyakit = (
+            None
+            if status_hasil == "sehat"
+            else _resolve_id_penyakit(cur, label)
+        )
         hari_ulang = 7 if status_hasil == "sehat" else 3
         tanggal_scan_ulang = date.today() + timedelta(days=hari_ulang)
 

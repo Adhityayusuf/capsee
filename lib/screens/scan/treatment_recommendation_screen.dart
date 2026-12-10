@@ -92,22 +92,10 @@ class _TreatmentRecommendationScreenState
                           progressColor: AppColors.warning,
                         ),
                       ),
-                      const SizedBox(width: AppSpace.gapMd),
-                      Expanded(
-                        child: _buildMetricCard(
-                          icon: Icons.verified_rounded,
-                          iconColor: p.onAccentSoft,
-                          iconBg: p.accentSoft,
-                          label: 'Akurasi Model AI',
-                          value:
-                              '${widget.diagnosis.aiAccuracyPercent}% Validasi Optik',
-                          progress: widget.diagnosis.aiAccuracyPercent / 100,
-                          progressColor: p.primary,
-                        ),
-                      ),
                     ],
                   ),
-                  if (widget.treatmentText != null && widget.treatmentText!.trim().isNotEmpty) ...[
+                  if (widget.treatmentText != null &&
+                      widget.treatmentText!.trim().isNotEmpty) ...[
                     const SizedBox(height: 22),
                     _buildDatabaseTreatmentSection(p),
                   ],
@@ -316,25 +304,21 @@ class _TreatmentRecommendationScreenState
                 const SizedBox(height: 2),
                 Text(
                   widget.diagnosis.latinName,
-                  style: AppText.caption(context).copyWith(
-                    fontStyle: FontStyle.italic,
-                    color: p.subtitle,
-                  ),
+                  style: AppText.caption(
+                    context,
+                  ).copyWith(fontStyle: FontStyle.italic, color: p.subtitle),
                 ),
               ],
               const SizedBox(height: AppSpace.gapMd),
-              Text(
-                widget.treatmentText!,
-                style: AppText.body(context),
-              ),
+              Text(widget.treatmentText!, style: AppText.body(context)),
               if (widget.descriptionText != null &&
                   widget.descriptionText!.trim().isNotEmpty) ...[
                 const Divider(height: 24),
                 Text(
                   'Ciri-Ciri Gejala:',
-                  style: AppText.caption(context).copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: AppText.caption(
+                    context,
+                  ).copyWith(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 6),
                 Text(
