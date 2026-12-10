@@ -239,7 +239,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         kecamatan: kecamatan,
       );
       if (!mounted) return;
-      showSuccessPopup(context, 'Profil berhasil disimpan.');
+      await showSuccessPopup(context, 'Profil berhasil disimpan.');
+      if (!mounted) return;
       Navigator.maybePop(context, true);
     } catch (e) {
       if (!mounted) return;
@@ -719,85 +720,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     required List<Wilayah> items,
     required ValueChanged<Wilayah> onSelect,
   }) async {
-    final query = TextEditingController();
-    List<Wilayah> filtered = items;
     final picked = await showDialog<Wilayah>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setD) {
-          final tinggiLayar = MediaQuery.sizeOf(ctx).height;
-          final tinggiDialog = (tinggiLayar * 0.6).clamp(260.0, 520.0);
-          return AlertDialog(
-            title: Text('Pilih $label', style: AppText.title(ctx)),
-            contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-            content: SizedBox(
-              width: double.maxFinite,
-              height: tinggiDialog,
-              child: Column(
-                children: [
-                  TextField(
-                    controller: query,
-                    autofocus: true,
-                    decoration: InputDecoration(
-                      hintText: 'Cari $label...',
-                      prefixIcon: const Icon(Icons.search),
-                      border: const OutlineInputBorder(),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                    ),
-                    onChanged: (q) => setD(() {
-                      final s = q.trim().toLowerCase();
-                      filtered = s.isEmpty
-                          ? items
-                          : items
-                              .where((w) =>
-                                  w.name.toLowerCase().contains(s))
-                              .toList();
-                    }),
-                  ),
-                  const SizedBox(height: 8),
-                  Expanded(
-                    child: filtered.isEmpty
-                        ? Center(
-                            child: Text(
-                              'Tidak ditemukan.',
-                              style: AppText.bodySm(ctx),
-                            ),
-                          )
-                        : ListView.separated(
-                            itemCount: filtered.length,
-                            separatorBuilder: (_, _) =>
-                                const Divider(height: 1),
-                            itemBuilder: (_, i) {
-                              final w = filtered[i];
-                              return ListTile(
-                                dense: true,
-                                title: Text(
-                                  w.name,
-                                  style: AppText.body(ctx),
-                                ),
-                                onTap: () => Navigator.of(ctx).pop(w),
-                              );
-                            },
-                          ),
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('Batal'),
-              ),
-            ],
-          );
-        },
+      builder: (_) => _EditProfileWilayahPickerDialog(
+        label: label,
+        items: items,
       ),
     );
-    query.dispose();
-    if (picked != null) onSelect(picked);
+    if (!mounted || picked == null) return;
+    onSelect(picked);
   }
 
   Widget _buildInput({
@@ -870,6 +801,105 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           const SizedBox(height: 4),
           Text(caption, style: AppText.caption(context)),
         ],
+      ],
+    );
+  }
+}
+
+/// Dialog pencarian wilayah yang memiliki controller pencariannya sendiri.
+class _EditProfileWilayahPickerDialog extends StatefulWidget {
+  final String label;
+  final List<Wilayah> items;
+
+  const _EditProfileWilayahPickerDialog({
+    required this.label,
+    required this.items,
+  });
+
+  @override
+  State<_EditProfileWilayahPickerDialog> createState() =>
+      _EditProfileWilayahPickerDialogState();
+}
+
+class _EditProfileWilayahPickerDialogState
+    extends State<_EditProfileWilayahPickerDialog> {
+  final TextEditingController _query = TextEditingController();
+  late List<Wilayah> _filtered = widget.items;
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
+  void _filter(String value) {
+    final search = value.trim().toLowerCase();
+    setState(() {
+      _filtered = search.isEmpty
+          ? widget.items
+          : widget.items
+              .where((w) => w.name.toLowerCase().contains(search))
+              .toList();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tinggiLayar = MediaQuery.sizeOf(context).height;
+    final tinggiDialog = (tinggiLayar * 0.6).clamp(260.0, 520.0);
+
+    return AlertDialog(
+      title: Text('Pilih ${widget.label}', style: AppText.title(context)),
+      contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+      content: SizedBox(
+        width: double.maxFinite,
+        height: tinggiDialog,
+        child: Column(
+          children: [
+            TextField(
+              controller: _query,
+              autofocus: true,
+              decoration: InputDecoration(
+                hintText: 'Cari ${widget.label}...',
+                prefixIcon: const Icon(Icons.search),
+                border: const OutlineInputBorder(),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+              ),
+              onChanged: _filter,
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: _filtered.isEmpty
+                  ? Center(
+                      child: Text(
+                        'Tidak ditemukan.',
+                        style: AppText.bodySm(context),
+                      ),
+                    )
+                  : ListView.separated(
+                      itemCount: _filtered.length,
+                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      itemBuilder: (_, i) {
+                        final w = _filtered[i];
+                        return ListTile(
+                          dense: true,
+                          title: Text(w.name, style: AppText.body(context)),
+                          onTap: () => Navigator.of(context).pop(w),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Batal'),
+        ),
       ],
     );
   }

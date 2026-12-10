@@ -17,12 +17,12 @@ class ModelConfig {
 
   /// Label kelas output model daun (urutan sesuai training YOLOv5n).
   static const List<String> leafLabels = [
-    'Bacterial Spot',       // 0
-    'Cercospora',           // 1
-    'Healthy Leaf',         // 2
-    'Leaf Curl',            // 3
+    'Bacterial Spot', // 0
+    'Cercospora', // 1
+    'Healthy Leaf', // 2
+    'Leaf Curl', // 3
     'Nutrition Deficiency', // 4
-    'White Spot',           // 5
+    'White Spot', // 5
   ];
 
   /// Jumlah kelas output model daun.
@@ -48,9 +48,9 @@ class ModelConfig {
 
   /// Label kelas output model buah (urutan sesuai training).
   static const List<String> fruitLabels = [
-    'Anthracnose',   // 0
-    'Fruit Fly',     // 1
-    'Fruit Rot',     // 2
+    'Anthracnose', // 0
+    'Fruit Fly', // 1
+    'Fruit Rot', // 2
     'Healthy Fruit', // 3
   ];
 
@@ -64,8 +64,9 @@ class ModelConfig {
   /// Deteksi di bawah nilai ini tetap ditampilkan, tetapi diberi tanda ⚠.
   static double fruitConfidenceThreshold = 0.50;
 
-  /// Threshold IoU untuk Non-Maximum Suppression.
-  static double nmsIouThreshold = 0.45;
+  /// Threshold IoU NMS dinaikkan agar objek sekelas yang berdekatan
+  /// tetap dipertahankan saat memindai beberapa objek cabai sekaligus.
+  static double nmsIouThreshold = 0.55;
 
   /// Confidence minimal objectness agar kandidat buah diproses (sebelum NMS).
   /// Sengaja rendah; ambang total dipisah di [minDetectionConfidence].
@@ -76,13 +77,15 @@ class ModelConfig {
   // ──────────────────────────────────────────────────────────────────────────
 
   /// Confidence total minimal (objectness × class) agar sebuah deteksi
-  /// ditampilkan. Sebelumnya ambang ini ikut memakai 0.60 sehingga banyak
-  /// objek valid (0.30–0.60) dibuang dan aplikasi berkata "tidak terdeteksi".
-  static const double minDetectionConfidence = 0.30;
+  /// ditampilkan. Diturunkan agar beberapa objek cabai yang berdekatan
+  /// tetap terdeteksi meski confidence masing-masing sedikit lebih rendah.
+  static const double minDetectionConfidence = 0.20;
 
   /// Confidence minimal agar auto-deteksi bagian tanaman memilih sebuah model.
-  /// Di bawah ini hasil dianggap terlalu lemah untuk dipercaya.
-  static const double autoDetectMinConfidence = 0.40;
+  ///
+  /// Diturunkan untuk pemindaian dengan beberapa objek cabai yang berdekatan,
+  /// agar model tetap dipilih ketika confidence hasil deteksi sedikit tersebar.
+  static const double autoDetectMinConfidence = 0.25;
 
   /// Confidence minimal agar sebuah penyakit dianggap diagnosis utama.
   /// Deteksi penyakit di bawah ambang ini hanya ditampilkan sebagai saran.
