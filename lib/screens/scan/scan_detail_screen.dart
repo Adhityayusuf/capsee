@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/dashboard_style.dart';
 import '../../core/app_text.dart';
 import '../../core/app_theme.dart';
+import '../../core/date_time_utils.dart';
 import '../../services/services.dart';
 import '../../widgets/dashboard_header.dart';
 import '../../widgets/ui_kit.dart';
@@ -107,10 +108,7 @@ class _ScanDetailScreenState extends State<ScanDetailScreen> {
 
     final status = (scan['status_hasil'] ?? '').toString();
     final isSehat = status == 'sehat';
-    final tanggal = (scan['dipindai_pada'] ?? '').toString().replaceAll(
-      'T',
-      ' ',
-    );
+    final tanggal = formatLocalDateTime(scan['dipindai_pada']);
     final bagian = (scan['bagian_tanaman'] ?? '-').toString();
     final labelHasil = (scan['label_hasil'] ?? '').toString().trim();
     final url = (scan['url_gambar'] ?? '').toString();

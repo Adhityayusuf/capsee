@@ -6,6 +6,7 @@ import '../../core/app_colors.dart';
 import '../../core/app_text.dart';
 import '../../core/app_theme.dart';
 import '../../core/dashboard_style.dart';
+import '../../core/date_time_utils.dart';
 import '../../core/theme_mode_scope.dart';
 import '../../models/land_data.dart';
 import '../../widgets/popup_notifikasi.dart';
@@ -1545,8 +1546,7 @@ class _DashboardScreenState extends State<DashboardScreen>
         final riwayat = await getRiwayatScan(id);
         for (final s in riwayat) {
           final waktu =
-              DateTime.tryParse((s['dipindai_pada'] ?? '').toString()) ??
-              DateTime.now();
+              parseServerDateTime(s['dipindai_pada']) ?? DateTime.now();
           history.add(
             ScanHistoryItem(
               imagePath: '',
