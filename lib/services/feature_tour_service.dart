@@ -11,91 +11,6 @@ class FeatureTourService {
   FeatureTourService._();
 
   static const completedPagesKey = 'feature_tour_completed_pages';
-  static const accountKey = 'feature_tour_account';
-
-  /// Semua page key coach mark yang ada di aplikasi.
-  ///
-  /// Dipakai [skipAll] supaya satu tombol "Lewati Semua" langsung
-  /// menutup seluruh tutorial tanpa perlu dilewati satu per satu.
-  static const allPageKeys = [
-    'dashboard',
-    'riwayat_scan',
-    'lahan',
-    'notifikasi',
-    'akun',
-    'bantuan_faq',
-    'detail_lahan',
-    'jadwal',
-    'tambah_lahan',
-  ];
-
-  /// Gabungkan nama key dasar dengan akun aktif.
-  /// Sebelum ada akun (mis. tes atau sebelum login) memakai key lama
-  /// tanpa akun agar status lama tetap terbaca.
-  static String _kunci(String base, String akun) =>
-      akun.isEmpty ? base : '$base::$akun';
-
-  static String _akunAktif(SharedPreferences prefs) =>
-      prefs.getString(accountKey) ?? '';
-
-  // ─────────────────────────── Akun ───────────────────────────
-
-  /// Ambil pengenal akun dari profil backend (utamakan id, fallback email).
-  static String dariProfil(Map<String, dynamic>? profil) {
-    if (profil == null) return '';
-    final id = (profil['id'] ?? '').toString().trim();
-    if (id.isNotEmpty) return id;
-    return (profil['email'] ?? '').toString().trim();
-  }
-
-  /// Sinkronkan status tutorial dengan akun yang sedang aktif.
-  ///
-  /// Dipanggil setelah login dan saat dashboard memuat profil:
-  /// - belum pernah menyimpan akun (install baru / update aplikasi) →
-  ///   adopsi akun ini; bila ada status tutorial lama tanpa akun, status
-  ///   itu diwariskan agar pengguna lama tidak melihat tutorial berulang;
-  /// - akun berganti → pakai status milik akun tersebut (kosong bila belum
-  ///   pernah, sehingga akun baru selalu melihat tutorial).
-  static Future<void> syncAccount(String? accountId) async {
-    final id = (accountId ?? '').trim();
-    if (id.isEmpty) return;
-    final prefs = await SharedPreferences.getInstance();
-    final tersimpan = prefs.getString(accountKey);
-    if (tersimpan == id) return;
-    await prefs.setString(accountKey, id);
-    if (tersimpan == null) await _warisiStatusLama(prefs, id);
-  }
-
-  /// Mulai status tutorial kosong untuk akun hasil registrasi baru.
-  ///
-  /// Dipanggil dari layar register: akun baru = tutorial tampil dari awal,
-  /// tidak mewarisi status akun sebelumnya di perangkat yang sama.
-  static Future<void> mulaiAkunBaru(String? accountId) async {
-    final id = (accountId ?? '').trim();
-    if (id.isEmpty) return;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(accountKey, id);
-    await prefs.setStringList(_kunci(completedPagesKey, id), const <String>[]);
-  }
-
-  /// Wariskan status tutorial lama (format sebelum ada per-akun) ke akun
-  /// pertama yang diketahui, agar pengguna lama tidak melihat tutorial
-  /// berulang setelah update. Instalasi baru tidak punya status lama,
-  /// sehingga tutorial tetap tampil.
-  static Future<void> _warisiStatusLama(
-    SharedPreferences prefs,
-    String id,
-  ) async {
-    final halamanLama = prefs.getStringList(completedPagesKey);
-    if (halamanLama == null) return;
-
-    final halamanBaru = _kunci(completedPagesKey, id);
-    if (!prefs.containsKey(halamanBaru)) {
-      await prefs.setStringList(halamanBaru, halamanLama);
-    }
-  }
-
-  // ─────────────────── Coach mark per halaman ───────────────────
 
   static Future<bool> shouldShow(String pageKey) async {
     final prefs = await SharedPreferences.getInstance();
@@ -110,6 +25,13 @@ class FeatureTourService {
     if (completed.add(pageKey)) {
       await _saveCompletedPages(prefs, akun, completed);
     }
+  }
+
+  static Future<void> markAllCompleted() async {
+    final prefs = await SharedPreferences.getInstance();
+    final completed = await _completedPages(prefs)
+      ..addAll(_allPageKeys);
+    await _saveCompletedPages(prefs, completed);
   }
 
   static Future<void> resetPage(String pageKey) async {
@@ -129,8 +51,11 @@ class FeatureTourService {
     await prefs.remove(_kunci(completedPagesKey, akun));
   }
 
-  static Set<String> _completedPages(SharedPreferences prefs, String akun) {
-    return {...?prefs.getStringList(_kunci(completedPagesKey, akun))};
+  static Future<Set<String>> _completedPages([
+    SharedPreferences? prefs,
+  ]) async {
+    final storage = prefs ?? await SharedPreferences.getInstance();
+    return {...?storage.getStringList(completedPagesKey)};
   }
 
   static Future<void> _saveCompletedPages(

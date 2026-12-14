@@ -336,7 +336,7 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
       _selectedImage = capture.file;
       _selectedImageBytes = capture.bytes;
       _bagianTanaman = capture.bagianTanaman;
-      _bagianLocked = true;
+      _bagianLocked = false;
       _cameraOpen = false;
       _scanResult = null;
       _scanKeterangan = null;

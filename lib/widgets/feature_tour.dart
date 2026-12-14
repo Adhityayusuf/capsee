@@ -192,19 +192,27 @@ class FeatureTour {
         hideActionWidgetForShowcase: [keys.first],
       ),
       TooltipActionButton.custom(
-        // Tooltip selalu berlatar putih, jadi tombol harus diberi warna
-        // tema supaya tetap terbaca di mode terang maupun gelap.
-        button: Builder(
-          builder: (context) => TextButton(
-            onPressed: _lewatiSemuaTour,
-            style: TextButton.styleFrom(
-              foregroundColor: Theme.of(context).colorScheme.primary,
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              minimumSize: Size.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        button: ValueListenableBuilder<String>(
+          valueListenable: _progressText,
+          builder: (context, text, _) => Text(
+            text,
+            style: AppText.micro(context).copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
             ),
-            child: const Text('Lewati Semua'),
           ),
+        ),
+      ),
+      TooltipActionButton.custom(
+        button: TextButton(
+          onPressed: _skipCurrentTour,
+          style: TextButton.styleFrom(
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            minimumSize: Size.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          child: const Text('Lewati'),
         ),
       ),
       TooltipActionButton(
@@ -277,10 +285,11 @@ class FeatureTour {
     });
   }
 
-  /// Lewati seluruh tutorial sekaligus (coach mark semua halaman),
-  /// lalu tutup overlay yang sedang berjalan.
-  static Future<void> _lewatiSemuaTour() async {
-    await FeatureTourService.skipAll();
+  static Future<void> _skipCurrentTour() async {
+    final currentPage = _activePageKey;
+    if (currentPage != null) {
+      await FeatureTourService.markCompleted(currentPage);
+    }
     ShowcaseView.get().dismiss();
   }
 
