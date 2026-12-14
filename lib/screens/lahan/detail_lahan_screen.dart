@@ -62,6 +62,7 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
 
   // State alur scan.
   bool _isAnalyzing = false;
+  bool _hasilScanTersimpan = false;
   bool _cameraOpen = false;
   bool _bagianLocked = false;
   XFile? _selectedImage;
@@ -387,6 +388,8 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
   }
 
   Future<bool> _simpanHasilScan() async {
+    if (_hasilScanTersimpan) return true;
+
     final idLahan = (_land.id ?? '').trim();
     final image = _selectedImage;
     if (idLahan.isEmpty || image == null) {
@@ -408,7 +411,6 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
         labelHasil: _hasilLabelModel,
         skorKeyakinan: _hasilSkorModel,
       );
-      return true;
     } catch (e) {
       if (mounted) {
         await showErrorPopup(
@@ -418,6 +420,11 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
       }
       return false;
     }
+
+    _hasilScanTersimpan = true;
+    await widget.onScanSaved?.call();
+    await _loadRiwayat(showLoading: true);
+    return true;
   }
 
   Future<void> _handleAnalyze() async {
@@ -441,7 +448,10 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
       return;
     }
 
-    setState(() => _isAnalyzing = true);
+    setState(() {
+      _isAnalyzing = true;
+      _hasilScanTersimpan = false;
+    });
 
     try {
       // ── 1. Validasi kualitas gambar ──────────────────────────────────────
@@ -559,7 +569,7 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
               .reduce((a, b) => a > b ? a : b);
         });
 
-        final saved = await Navigator.of(context).push<bool>(
+        await Navigator.of(context).push<void>(
           MaterialPageRoute(
             builder: (_) => ScanDaunResultScreen(
               imageBytes: bytes,
@@ -571,14 +581,6 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
             ),
           ),
         );
-        if (saved == true && mounted) {
-          await widget.onScanSaved?.call();
-          if (mounted) {
-            await _loadRiwayat(showLoading: true);
-            if (!mounted) return;
-            await showSuccessPopup(context, 'Hasil scan disimpan ke riwayat.');
-          }
-        }
         return;
       }
 
@@ -643,7 +645,7 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
               .reduce((a, b) => a > b ? a : b);
         });
 
-        final saved = await Navigator.of(context).push<bool>(
+        await Navigator.of(context).push<void>(
           MaterialPageRoute(
             builder: (_) => ScanBuahResultScreen(
               imageBytes: bytes,
@@ -655,14 +657,6 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
             ),
           ),
         );
-        if (saved == true && mounted) {
-          await widget.onScanSaved?.call();
-          if (mounted) {
-            await _loadRiwayat(showLoading: true);
-            if (!mounted) return;
-            await showSuccessPopup(context, 'Hasil scan disimpan ke riwayat.');
-          }
-        }
         return;
       }
     } catch (e) {

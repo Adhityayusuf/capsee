@@ -9,6 +9,7 @@ import '../../core/app_theme.dart';
 import '../../core/ml/disease_data.dart';
 import '../../core/ml/inference_result.dart';
 import '../../models/treatment_recommendation.dart';
+import '../../widgets/popup_notifikasi.dart';
 import '../../widgets/ui_kit.dart';
 import 'treatment_recommendation_screen.dart';
 
@@ -50,21 +51,6 @@ class YoloScanResultView extends StatelessWidget {
 
   double get _origWidth => imageWidth ?? result.imageWidth;
   double get _origHeight => imageHeight ?? result.imageHeight;
-
-  Future<void> _simpan(BuildContext context) async {
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const Center(child: CircularProgressIndicator()),
-    );
-
-    final saved = await onSimpan();
-    if (!context.mounted) return;
-    Navigator.of(context).pop();
-    if (saved && context.mounted) {
-      Navigator.of(context).pop(true);
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -539,15 +525,7 @@ class YoloScanResultView extends StatelessWidget {
   Widget _buildActions(BuildContext context, AppPalette p) {
     return Column(
       children: [
-        SizedBox(
-          width: double.infinity,
-          height: 50,
-          child: FilledButton.icon(
-            onPressed: () => _simpan(context),
-            icon: const Icon(Icons.bookmark_add_outlined, size: 18),
-            label: const Text('Simpan ke Riwayat'),
-          ),
-        ),
+        _SaveScanButton(onSimpan: onSimpan),
         const SizedBox(height: 10),
         SizedBox(
           width: double.infinity,
@@ -557,7 +535,6 @@ class YoloScanResultView extends StatelessWidget {
               Navigator.maybePop(context);
               onScanUlang();
             },
-            icon: const Icon(Icons.photo_camera_rounded, size: 18),
             label: const Text('Scan Ulang'),
           ),
         ),
@@ -567,11 +544,68 @@ class YoloScanResultView extends StatelessWidget {
           height: 50,
           child: OutlinedButton.icon(
             onPressed: () => Navigator.maybePop(context),
-            icon: const Icon(Icons.arrow_back_rounded, size: 18),
+
             label: const Text('Kembali ke Lahan'),
           ),
         ),
       ],
+    );
+  }
+}
+
+class _SaveScanButton extends StatefulWidget {
+  final Future<bool> Function() onSimpan;
+
+  const _SaveScanButton({required this.onSimpan});
+
+  @override
+  State<_SaveScanButton> createState() => _SaveScanButtonState();
+}
+
+class _SaveScanButtonState extends State<_SaveScanButton> {
+  bool _isSaving = false;
+  bool _isSaved = false;
+
+  Future<void> _simpan() async {
+    if (_isSaved) {
+      await showInfoPopup(context, 'Data hasil scan ini sudah tersimpan.');
+      return;
+    }
+    if (_isSaving) return;
+
+    setState(() => _isSaving = true);
+    try {
+      final saved = await widget.onSimpan();
+      if (!mounted || !saved) return;
+      setState(() => _isSaved = true);
+      await showSuccessPopup(context, 'Hasil scan disimpan ke riwayat.');
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: double.infinity,
+      height: 50,
+      child: FilledButton(
+        onPressed: _isSaving ? null : _simpan,
+        child: _isSaving
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(_isSaved ? 'Sudah Disimpan' : 'Simpan ke Riwayat'),
+                ],
+              )
+            : Text(_isSaved ? 'Sudah Disimpan' : 'Simpan ke Riwayat'),
+      ),
     );
   }
 }
