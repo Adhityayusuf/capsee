@@ -179,7 +179,6 @@ class _TreatmentRecommendationScreenState
   // App bar
   // ---------------------------------------------------------------
   PreferredSizeWidget _buildAppBar() {
-    final p = context.palette;
     return PreferredSize(
       preferredSize: Size.fromHeight(capseeHeaderHeight(context)),
       child: SafeArea(
@@ -187,21 +186,6 @@ class _TreatmentRecommendationScreenState
         child: DashboardHeader(
           title: 'Rekomendasi Penanganan',
           onBack: () => Navigator.of(context).pop(),
-          actions: [
-            DashboardHeaderAction(
-              tooltip: 'Bagikan rekomendasi',
-              icon: Icons.ios_share_rounded,
-              onPressed: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Bagikan rekomendasi belum dibuat'),
-                  ),
-                );
-              },
-              backgroundColor: p.surfaceAlt,
-              foregroundColor: p.accent,
-            ),
-          ],
         ),
       ),
     );
