@@ -326,9 +326,21 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
     }
     if (_isAnalyzing) return;
     setState(() {
+      _clearSelectedScan();
       _cameraOpen = true;
-      _bagianLocked = false;
     });
+  }
+
+  void _clearSelectedScan() {
+    _selectedImage = null;
+    _selectedImageBytes = null;
+    _bagianLocked = false;
+    _hasilScanTersimpan = false;
+    _hasilStatusModel = null;
+    _hasilLabelModel = null;
+    _hasilSkorModel = null;
+    _scanResult = null;
+    _scanKeterangan = null;
   }
 
   void _handleCapture(ScanCapture capture) {
@@ -581,6 +593,7 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
             ),
           ),
         );
+        if (mounted) setState(_clearSelectedScan);
         return;
       }
 
@@ -657,6 +670,7 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
             ),
           ),
         );
+        if (mounted) setState(_clearSelectedScan);
         return;
       }
     } catch (e) {
@@ -1454,6 +1468,7 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
                     setState(() {
                       _tabIndex = i;
                       _cameraOpen = i == 0;
+                      if (i == 0) _clearSelectedScan();
                     });
                     if (i == 2) _loadRiwayat(showLoading: true);
                   },
