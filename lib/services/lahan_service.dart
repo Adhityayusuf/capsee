@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import '../core/image_orientation.dart';
 import 'api_client.dart';
 
 // ─────────────────────────────────────────────────────────
@@ -104,6 +105,7 @@ Future<Map<String, dynamic>> uploadFotoLahan(
   Uint8List bytes, {
   String fileName = 'foto_lahan.jpg',
 }) async {
+  final normalizedBytes = await normalizeImageOrientation(bytes);
   final request =
       http.MultipartRequest(
           'PUT',
@@ -111,7 +113,11 @@ Future<Map<String, dynamic>> uploadFotoLahan(
         )
         ..headers.addAll(await headerAuthMultipart())
         ..files.add(
-          http.MultipartFile.fromBytes('foto', bytes, filename: fileName),
+          http.MultipartFile.fromBytes(
+            'foto',
+            normalizedBytes,
+            filename: fileName,
+          ),
         );
   final res = await apiSend(request);
   final body = parseResponse(res);
