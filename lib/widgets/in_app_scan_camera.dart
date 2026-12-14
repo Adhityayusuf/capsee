@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
@@ -9,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../core/app_text.dart';
 import '../core/app_theme.dart';
+import 'scan_crop_screen.dart';
 
 class ScanCapture {
   final XFile file;
@@ -165,11 +165,21 @@ class _InAppScanCameraState extends State<InAppScanCamera>
       if (viewportSize == null) {
         throw StateError('Area kamera belum siap untuk diproses.');
       }
-      final bytes = await _cropToScanFrame(
-        await file.readAsBytes(),
-        viewportSize,
+      final originalBytes = await file.readAsBytes();
+      if (!mounted) return;
+      // Kotak awal mengikuti bingkai scan di layar kamera, lalu pengguna
+      // bisa menggeser atau mengubah ukurannya sebelum diperiksa.
+      final bytes = await ScanCropScreen.open(
+        context,
+        originalBytes,
+        initialCrop: (imageSize) => _scanFrameFraction(imageSize, viewportSize),
       );
       if (!mounted) return;
+      if (bytes == null) {
+        setState(() => _busy = false);
+        _resumeCameraIfNeeded();
+        return;
+      }
       setState(() {
         _reviewFile = XFile.fromData(
           bytes,
@@ -193,17 +203,20 @@ class _InAppScanCameraState extends State<InAppScanCamera>
       final file = await _picker.pickImage(source: ImageSource.gallery);
       if (file == null) {
         if (mounted) setState(() => _busy = false);
+        _resumeCameraIfNeeded();
         return;
       }
-      final viewportSize = _cameraSurfaceKey.currentContext?.size;
-      if (viewportSize == null) {
-        throw StateError('Area kamera belum siap untuk diproses.');
-      }
-      final bytes = await _cropToScanFrame(
-        await file.readAsBytes(),
-        viewportSize,
-      );
+      final originalBytes = await file.readAsBytes();
       if (!mounted) return;
+      // Foto galeri tidak pernah dibingkai di viewport kamera, jadi pengguna
+      // menentukan sendiri area yang dipindai.
+      final bytes = await ScanCropScreen.open(context, originalBytes);
+      if (!mounted) return;
+      if (bytes == null) {
+        setState(() => _busy = false);
+        _resumeCameraIfNeeded();
+        return;
+      }
       setState(() {
         _reviewFile = XFile.fromData(
           bytes,
@@ -216,8 +229,17 @@ class _InAppScanCameraState extends State<InAppScanCamera>
     } catch (error) {
       if (!mounted) return;
       setState(() => _busy = false);
+      _resumeCameraIfNeeded();
       _showError('Gagal membuka galeri: $error');
     }
+  }
+
+  /// Kamera dilepas saat aplikasi berpindah ke galeri. Inisialisasi ulang
+  /// saat resume dilewati karena [_busy] masih aktif, jadi nyalakan lagi di
+  /// sini bila belum ada foto yang sedang ditinjau.
+  void _resumeCameraIfNeeded() {
+    if (!mounted || _reviewFile != null || _controller != null) return;
+    _initializeCamera();
   }
 
   Future<void> _toggleFlash() async {
@@ -247,76 +269,25 @@ class _InAppScanCameraState extends State<InAppScanCamera>
     }
   }
 
-  Future<Uint8List> _cropToScanFrame(Uint8List bytes, Size viewportSize) async {
-    final codec = await ui.instantiateImageCodec(bytes);
-    try {
-      final source = (await codec.getNextFrame()).image;
-      try {
-        final sourceSize = Size(
-          source.width.toDouble(),
-          source.height.toDouble(),
-        );
-        final scale = math.max(
-          viewportSize.width / sourceSize.width,
-          viewportSize.height / sourceSize.height,
-        );
-        final renderedSize = Size(
-          sourceSize.width * scale,
-          sourceSize.height * scale,
-        );
-        final frame = _scanFrameRect(viewportSize);
-        final cropRect = Rect.fromLTRB(
-          (frame.left - (viewportSize.width - renderedSize.width) / 2) / scale,
-          (frame.top - (viewportSize.height - renderedSize.height) / 2) / scale,
-          (frame.right - (viewportSize.width - renderedSize.width) / 2) / scale,
-          (frame.bottom - (viewportSize.height - renderedSize.height) / 2) /
-              scale,
-        ).intersect(Offset.zero & sourceSize);
-        final left = cropRect.left.floor();
-        final top = cropRect.top.floor();
-        final right = cropRect.right.ceil().clamp(left + 1, source.width);
-        final bottom = cropRect.bottom.ceil().clamp(top + 1, source.height);
-        final width = right - left;
-        final height = bottom - top;
-        final recorder = ui.PictureRecorder();
-        final canvas = Canvas(recorder);
-        canvas.drawImageRect(
-          source,
-          Rect.fromLTRB(
-            left.toDouble(),
-            top.toDouble(),
-            right.toDouble(),
-            bottom.toDouble(),
-          ),
-          Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
-          Paint()..filterQuality = FilterQuality.high,
-        );
-        final picture = recorder.endRecording();
-        ui.Image croppedImage;
-        try {
-          croppedImage = await picture.toImage(width, height);
-        } finally {
-          picture.dispose();
-        }
-        try {
-          final data = await croppedImage.toByteData(
-            format: ui.ImageByteFormat.png,
-          );
-          if (data == null) {
-            throw StateError('Foto hasil scan tidak dapat disiapkan.');
-          }
-          return data.buffer.asUint8List();
-        } finally {
-          croppedImage.dispose();
-        }
-      } finally {
-        source.dispose();
-      }
-    } finally {
-      codec.dispose();
-    }
+  /// Posisi bingkai scan di foto hasil kamera, ternormalisasi 0–1.
+  ///
+  /// Preview kamera digambar dengan BoxFit.cover di [viewportSize], jadi
+  /// bingkai di layar dipetakan balik ke piksel foto dengan skala yang sama.
+  Rect _scanFrameFraction(Size imageSize, Size viewportSize) {
+    final scale = math.max(
+      viewportSize.width / imageSize.width,
+      viewportSize.height / imageSize.height,
+    );
+    final offsetX = (viewportSize.width - imageSize.width * scale) / 2;
+    final offsetY = (viewportSize.height - imageSize.height * scale) / 2;
+    final frame = _scanFrameRect(viewportSize);
+    return Rect.fromLTRB(
+      (frame.left - offsetX) / scale / imageSize.width,
+      (frame.top - offsetY) / scale / imageSize.height,
+      (frame.right - offsetX) / scale / imageSize.width,
+      (frame.bottom - offsetY) / scale / imageSize.height,
+    );
   }
-
   void _confirmPhoto() {
     final file = _reviewFile;
     final bytes = _reviewBytes;
@@ -331,6 +302,7 @@ class _InAppScanCameraState extends State<InAppScanCamera>
       _reviewFile = null;
       _reviewBytes = null;
     });
+    _resumeCameraIfNeeded();
   }
 
   void _showError(String message) {
@@ -380,7 +352,11 @@ class _InAppScanCameraState extends State<InAppScanCamera>
   Widget _buildPreview(BuildContext context) {
     final p = context.palette;
     if (_reviewBytes != null) {
-      return Image.memory(_reviewBytes!, fit: BoxFit.cover);
+      // Tampilkan seluruh area yang akan dipindai tanpa terpotong.
+      return ColoredBox(
+        color: Colors.black,
+        child: Image.memory(_reviewBytes!, fit: BoxFit.contain),
+      );
     }
     final controller = _controller;
     if (_initializing) {
