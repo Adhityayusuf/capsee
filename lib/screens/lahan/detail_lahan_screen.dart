@@ -29,6 +29,7 @@ import '../../services/services.dart';
 import '../../widgets/popup_notifikasi.dart';
 import '../../widgets/ui_kit.dart';
 import '../../widgets/in_app_scan_camera.dart';
+import '../../widgets/scan_crop_screen.dart';
 import '../../widgets/feature_tour.dart';
 
 class LandDetailScreen extends StatefulWidget {
@@ -734,10 +735,17 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
     try {
       final file = await picker.pickImage(source: ImageSource.gallery);
       if (file == null || !mounted) return;
-      final bytes = await file.readAsBytes();
+      final originalBytes = await file.readAsBytes();
       if (!mounted) return;
+      // Biarkan pengguna memilih area yang dipindai sebelum dianalisis.
+      final bytes = await ScanCropScreen.open(context, originalBytes);
+      if (bytes == null || !mounted) return;
       setState(() {
-        _selectedImage = file;
+        _selectedImage = XFile.fromData(
+          bytes,
+          name: 'capsee-scan.png',
+          mimeType: 'image/png',
+        );
         _selectedImageBytes = bytes;
         _bagianLocked = false;
         _cameraOpen = false;
