@@ -203,23 +203,22 @@ class FeatureTour {
           valueListenable: _progressText,
           builder: (context, text, _) => Text(
             text,
-            style: AppText.micro(context).copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w700,
-            ),
+            style: AppText.micro(
+              context,
+            ).copyWith(color: Colors.white, fontWeight: FontWeight.w700),
           ),
         ),
       ),
       TooltipActionButton.custom(
         button: TextButton(
-          onPressed: _skipCurrentTour,
+          onPressed: _skipAllTours,
           style: TextButton.styleFrom(
             foregroundColor: Colors.white,
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             minimumSize: Size.zero,
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ),
-          child: const Text('Lewati'),
+          child: const Text('Lewati semua'),
         ),
       ),
       TooltipActionButton(
@@ -292,11 +291,8 @@ class FeatureTour {
     });
   }
 
-  static Future<void> _skipCurrentTour() async {
-    final currentPage = _activePageKey;
-    if (currentPage != null) {
-      await FeatureTourService.markCompleted(currentPage);
-    }
+  static Future<void> _skipAllTours() async {
+    await FeatureTourService.markAllCompleted();
     ShowcaseView.get().dismiss();
   }
 
