@@ -404,7 +404,7 @@ class YoloScanResultView extends StatelessWidget {
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            'Memuat data penyakit $cls dari database...',
+                            'Memuat data penyakit $cls...',
                             style: AppText.caption(context),
                           ),
                         ),
@@ -467,7 +467,7 @@ class YoloScanResultView extends StatelessWidget {
                     if (deskripsi.isNotEmpty) ...[
                       const SizedBox(height: AppSpace.gapMd),
                       Text(
-                        'Ciri-Ciri Gejala (Database):',
+                        'Ciri-Ciri Gejala:',
                         style: AppText.caption(
                           context,
                         ).copyWith(fontWeight: FontWeight.w700),

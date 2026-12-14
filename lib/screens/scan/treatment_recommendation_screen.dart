@@ -215,56 +215,39 @@ class _TreatmentRecommendationScreenState
     final d = widget.diagnosis!;
     return CapseeCard(
       padding: const EdgeInsets.all(14),
-      child: Row(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 56,
-            height: 56,
-            decoration: BoxDecoration(
-              color: p.surfaceAlt,
-              borderRadius: BorderRadius.circular(AppSpace.radiusTile),
-            ),
-            child: Icon(Icons.eco_outlined, size: 26, color: p.icon),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        d.plantName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppText.body(
-                          context,
-                          color: p.subtitle,
-                        ).copyWith(fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                    StatusBadge(label: d.statusLabel, kind: BadgeKind.warning),
-                  ],
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  d.plantName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.body(
+                    context,
+                    color: p.subtitle,
+                  ).copyWith(fontWeight: FontWeight.w700),
                 ),
-                const SizedBox(height: 4),
-                Text(d.diseaseName, style: AppText.title(context)),
-                if (d.latinName.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    d.latinName,
-                    style: AppText.bodySm(
-                      context,
-                      color: p.subtitle,
-                    ).copyWith(fontStyle: FontStyle.italic),
-                  ),
-                ],
-                const SizedBox(height: 6),
-                Text(d.dateTime, style: AppText.caption(context)),
-              ],
-            ),
+              ),
+              StatusBadge(label: d.statusLabel, kind: BadgeKind.warning),
+            ],
           ),
+          const SizedBox(height: 4),
+          Text(d.diseaseName, style: AppText.title(context)),
+          if (d.latinName.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(
+              d.latinName,
+              style: AppText.bodySm(
+                context,
+                color: p.subtitle,
+              ).copyWith(fontStyle: FontStyle.italic),
+            ),
+          ],
+          const SizedBox(height: 6),
+          Text(d.dateTime, style: AppText.caption(context)),
         ],
       ),
     );
@@ -341,7 +324,6 @@ class _TreatmentRecommendationScreenState
         const SectionHeader(
           icon: Icons.description_outlined,
           title: 'Ciri-Ciri Gejala',
-          trailing: StatusBadge(label: 'Database', kind: BadgeKind.success),
         ),
         const SizedBox(height: 12),
         if (points.isNotEmpty)
@@ -383,8 +365,9 @@ class _TreatmentRecommendationScreenState
         SectionHeader(
           icon: Icons.medical_services_outlined,
           title: 'Rekomendasi Penanganan',
-          subtitle: '${widget.treatments.length} langkah dari database',
-          trailing: const StatusBadge(label: 'Database', kind: BadgeKind.success),
+          subtitle: widget.treatments.isNotEmpty
+              ? '${widget.treatments.length} langkah'
+              : null,
         ),
         const SizedBox(height: 12),
         if (widget.treatments.isNotEmpty) ...[
