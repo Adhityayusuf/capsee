@@ -137,14 +137,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     onPressed: _submit,
                   ),
                   const SizedBox(height: 18),
-                  const Center(child: OrDivider('Atau daftar dengan')),
-                  const SizedBox(height: 14),
-                  Center(
-                    child: SocialButton(
-                      onPressed: () {},
-                      child: const GoogleIcon(),
-                    ),
-                  ),
                 ],
               ),
             ),
