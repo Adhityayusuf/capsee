@@ -38,6 +38,12 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // Patrol (E2E test). clearPackageData = false: data aplikasi (login,
+        // pengaturan) dibawa dari satu test ke test berikutnya, karena test di
+        // patrol_test/ adalah satu alur berkelanjutan. Reset data dilakukan
+        // sekali di awal oleh tool/e2e/run_e2e.py.
+        testInstrumentationRunner = "pl.leancode.patrol.PatrolJUnitRunner"
+        testInstrumentationRunnerArguments["clearPackageData"] = "false"
         ndk {
             // TFLite native libraries – sertakan ABI yang umum dipakai perangkat Android
             abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64")
@@ -74,6 +80,11 @@ android {
             isShrinkResources = false
         }
     }
+
+    // Patrol: jalankan tiap test di proses terpisah agar state tidak bocor.
+    testOptions {
+        execution = "ANDROIDX_TEST_ORCHESTRATOR"
+    }
 }
 
 kotlin {
@@ -88,4 +99,5 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+    androidTestUtil("androidx.test:orchestrator:1.5.1")
 }

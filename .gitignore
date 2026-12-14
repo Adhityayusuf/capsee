@@ -81,3 +81,9 @@ Thumbs.db
 desktop.ini
 *.db
 *.sqlite3
+
+# Patrol (E2E test) - file generated dan secrets
+**/test_bundle.dart
+.patrol.env
+# Hasil run E2E (Excel, log, state akun uji)
+/reports/

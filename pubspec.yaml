@@ -59,6 +59,8 @@ dev_dependencies:
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
   flutter_launcher_icons: ^0.14.4
+  patrol: ^4.12.0
+  image_picker_platform_interface: ^2.11.2
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -100,6 +102,14 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
+# Konfigurasi Patrol (E2E test di emulator/HP). Test ada di patrol_test/.
+# Jalankan: patrol test -t patrol_test/app_test.dart
+patrol:
+  app_name: Capsee
+  test_directory: patrol_test
+  android:
+    package_name: id.capsee.app
 
 # Ikon aplikasi (launcher) dari assets/branding/capsee_logo.png.
 # Gambar sumber persegi ada di assets/launcher/. Jalankan ulang setelah logo

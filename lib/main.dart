@@ -11,6 +11,15 @@ import 'widgets/feature_tour.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  runApp(await createApp());
+}
+
+/// Inisialisasi layanan lalu membuat widget root aplikasi.
+///
+/// Dipisah dari [main] agar E2E test (Patrol, di `patrol_test/`) bisa
+/// menyalakan aplikasi yang sama tanpa memanggil `runApp()` dan
+/// `WidgetsFlutterBinding.ensureInitialized()`, yang dilarang di dalam test.
+Future<CapseeApp> createApp() async {
   await initBaseUrl();
   FeatureTour.register();
   await LocalNotificationService.init();
@@ -20,11 +29,9 @@ void main() async {
 
   final appearance = await AppearancePreferences.load();
 
-  runApp(
-    CapseeApp(
-      initialThemeMode: appearance.themeMode,
-      initialFontSize: appearance.fontSize,
-    ),
+  return CapseeApp(
+    initialThemeMode: appearance.themeMode,
+    initialFontSize: appearance.fontSize,
   );
 }
 

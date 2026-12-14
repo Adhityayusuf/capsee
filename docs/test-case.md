@@ -19,6 +19,9 @@ Dijalankan dengan `flutter test`. Berkas berada di folder `test/`.
 | AT-06 | `bottom_nav_test.dart` | Memeriksa bottom navigation | Terdapat 5 slot menu | Lulus |
 | AT-07 | `bottom_nav_test.dart` | Menekan tab Riwayat | Halaman riwayat scan tampil | Lulus |
 
+Pengujian E2E di HP Android (Patrol) dengan laporan Excel dijelaskan di
+[e2e-testing.md](e2e-testing.md).
+
 ## 2. Pengujian Manual
 
 ### Autentikasi
