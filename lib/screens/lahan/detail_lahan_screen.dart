@@ -3,8 +3,6 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:pdf/pdf.dart';
-import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:showcaseview/showcaseview.dart';
 
@@ -16,6 +14,7 @@ import '../../core/ml/image_quality_validator.dart';
 import '../../core/ml/leaf_detector.dart';
 import '../../core/ml/model_config.dart';
 import '../../core/ml/model_loader.dart';
+import '../../core/pdf_riwayat.dart';
 import '../../models/activity_log.dart';
 import '../../models/land_data.dart';
 import '../../widgets/land_card.dart';
@@ -1913,85 +1912,25 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
     );
   }
 
+  /// Ekspor kronologi aktivitas lahan menjadi PDF yang rapi dan mudah
+  /// dibaca petani. Tata letak lengkapnya ada di [buildRiwayatAktivitasPdf].
   Future<void> _eksporLogPdf() async {
     if (_activityLogs.isEmpty) {
       _showTodo('Belum ada log aktivitas untuk diekspor.');
       return;
     }
     try {
-      final doc = pw.Document();
       final sekarang = DateTime.now();
-      String dua(int n) => n.toString().padLeft(2, '0');
-      final waktuEkspor =
-          '${dua(sekarang.day)}/${dua(sekarang.month)}/${sekarang.year} '
-          '${dua(sekarang.hour)}:${dua(sekarang.minute)}';
-
-      doc.addPage(
-        pw.MultiPage(
-          pageFormat: PdfPageFormat.a4,
-          margin: const pw.EdgeInsets.all(32),
-          build: (context) => [
-            pw.Text(
-              'Riwayat Aktivitas Lahan',
-              style: pw.TextStyle(
-                fontSize: 20,
-                fontWeight: pw.FontWeight.bold,
-                color: PdfColors.green800,
-              ),
-            ),
-            pw.SizedBox(height: 4),
-            pw.Text(
-              '${_land.name} • ${_land.district}, ${_land.city}, ${_land.province}',
-              style: const pw.TextStyle(fontSize: 11),
-            ),
-            pw.Text(
-              'Diekspor: $waktuEkspor',
-              style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700),
-            ),
-            pw.SizedBox(height: 12),
-            pw.Divider(color: PdfColors.green200),
-            pw.SizedBox(height: 8),
-            for (final log in _activityLogs)
-              pw.Container(
-                margin: const pw.EdgeInsets.only(bottom: 12),
-                padding: const pw.EdgeInsets.all(10),
-                decoration: pw.BoxDecoration(
-                  border: pw.Border.all(color: PdfColors.grey300),
-                  borderRadius: pw.BorderRadius.circular(6),
-                ),
-                child: pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Text(
-                      '${log.badge} • ${log.time}',
-                      style: const pw.TextStyle(
-                        fontSize: 9,
-                        color: PdfColors.grey700,
-                      ),
-                    ),
-                    pw.SizedBox(height: 3),
-                    pw.Text(
-                      log.title,
-                      style: pw.TextStyle(
-                        fontSize: 12,
-                        fontWeight: pw.FontWeight.bold,
-                      ),
-                    ),
-                    pw.SizedBox(height: 3),
-                    pw.Text(
-                      log.description,
-                      style: const pw.TextStyle(fontSize: 10),
-                    ),
-                  ],
-                ),
-              ),
-            pw.SizedBox(height: 8),
-            pw.Text(
-              'Dibuat otomatis oleh aplikasi Capsee.',
-              style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600),
-            ),
-          ],
-        ),
+      final lokasi = [
+        _land.district,
+        _land.city,
+        _land.province,
+      ].where((e) => e.toString().trim().isNotEmpty).join(', ');
+      final doc = buildRiwayatAktivitasPdf(
+        logs: _activityLogs,
+        namaLahan: _land.name,
+        lokasiLahan: lokasi,
+        waktuEkspor: sekarang,
       );
 
       final bytes = await doc.save();
