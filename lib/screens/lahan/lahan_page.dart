@@ -937,16 +937,46 @@ class _FilterChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final items = <(String, IconData?, Color, Color)>[
-      (totalLabel, null, palette.primary, palette.onPrimary),
-      (
-        warningLabel,
-        Icons.warning_amber_rounded,
-        palette.error.withValues(alpha: 0.12),
-        palette.error,
-      ),
-      (healthyLabel, null, palette.surface, palette.title),
-    ];
+    final items =
+        <
+          ({
+            String label,
+            IconData? icon,
+            Color unselectedBg,
+            Color unselectedBorder,
+            Color unselectedFg,
+            Color selectedBg,
+            Color selectedFg,
+          })
+        >[
+          (
+            label: totalLabel,
+            icon: null,
+            unselectedBg: palette.surface,
+            unselectedBorder: palette.border,
+            unselectedFg: palette.title,
+            selectedBg: palette.primary,
+            selectedFg: palette.onPrimary,
+          ),
+          (
+            label: warningLabel,
+            icon: Icons.warning_amber_rounded,
+            unselectedBg: palette.error.withValues(alpha: 0.12),
+            unselectedBorder: palette.error.withValues(alpha: 0.35),
+            unselectedFg: palette.error,
+            selectedBg: palette.error,
+            selectedFg: Colors.white,
+          ),
+          (
+            label: healthyLabel,
+            icon: null,
+            unselectedBg: palette.surface,
+            unselectedBorder: palette.border,
+            unselectedFg: palette.title,
+            selectedBg: palette.primary,
+            selectedFg: palette.onPrimary,
+          ),
+        ];
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -964,34 +994,34 @@ class _FilterChips extends StatelessWidget {
                 ),
                 decoration: BoxDecoration(
                   color: selected == i
-                      ? (i == 1 ? palette.error : items[i].$3)
-                      : (i == 1 ? items[i].$3 : palette.surface),
+                      ? items[i].selectedBg
+                      : items[i].unselectedBg,
                   borderRadius: BorderRadius.circular(AppSpace.radiusPill),
                   border: Border.all(
                     color: selected == i
                         ? Colors.transparent
-                        : (i == 1
-                              ? palette.error.withValues(alpha: 0.35)
-                              : palette.border),
+                        : items[i].unselectedBorder,
                   ),
                 ),
                 child: Row(
                   children: [
-                    if (items[i].$2 != null) ...[
+                    if (items[i].icon != null) ...[
                       Icon(
-                        items[i].$2,
+                        items[i].icon,
                         size: 16,
-                        color: selected == i ? Colors.white : items[i].$4,
+                        color: selected == i
+                            ? items[i].selectedFg
+                            : items[i].unselectedFg,
                       ),
                       const SizedBox(width: 6),
                     ],
                     Text(
-                      items[i].$1,
+                      items[i].label,
                       style: AppText.subtitle(
                         context,
                         color: selected == i
-                            ? (i == 1 ? Colors.white : items[i].$4)
-                            : (i == 1 ? items[i].$4 : palette.title),
+                            ? items[i].selectedFg
+                            : items[i].unselectedFg,
                       ).copyWith(fontWeight: FontWeight.w600),
                     ),
                   ],
