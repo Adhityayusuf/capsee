@@ -83,6 +83,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
       if (!mounted) return;
       setState(() => _isLoading = false);
 
+      // Akun baru → status tutorial dimulai dari kosong, jadi coach mark
+      // tampil dari awal (bisa dilewati sekaligus bila diinginkan).
+      await FeatureTourService.mulaiAkunBaru(
+        FeatureTourService.dariProfil(hasil.pengguna),
+      );
+      if (!mounted) return;
+
       // Pendaftar baru belum punya lokasi → wajib isi identitas dulu.
       if (hasil.profilLengkap) {
         Navigator.of(context).pushReplacement(

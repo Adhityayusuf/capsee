@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:showcaseview/showcaseview.dart';
 
-import '../core/app_text.dart';
 import '../services/feature_tour_service.dart';
 
 /// Opsi halaman yang dapat dipilih dari menu "Lihat Tutorial".
@@ -75,7 +74,6 @@ class FeatureTour {
   static int? _activeGeneration;
   static String? _activePageKey;
   static List<GlobalKey> _activeKeys = const [];
-  static final ValueNotifier<String> _progressText = ValueNotifier('');
 
   /// Register hanya sekali. Register ulang akan mengganti registry target
   /// milik showcaseview dan dapat membuat target yang sudah dibangun hilang.
@@ -84,11 +82,6 @@ class FeatureTour {
 
     ShowcaseView.register(
       enableAutoScroll: true,
-      onStart: (index, key) {
-        final total = _activeKeys.length;
-        if (total == 0) return;
-        _progressText.value = 'Langkah ${(index ?? 0) + 1} dari $total';
-      },
       onComplete: (index, key) {
         final pageKey = _activePageKey;
         if (pageKey == null || _activeGeneration == null) return;
@@ -199,27 +192,19 @@ class FeatureTour {
         hideActionWidgetForShowcase: [keys.first],
       ),
       TooltipActionButton.custom(
-        button: ValueListenableBuilder<String>(
-          valueListenable: _progressText,
-          builder: (context, text, _) => Text(
-            text,
-            style: AppText.micro(context).copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w700,
+        // Tooltip selalu berlatar putih, jadi tombol harus diberi warna
+        // tema supaya tetap terbaca di mode terang maupun gelap.
+        button: Builder(
+          builder: (context) => TextButton(
+            onPressed: _lewatiSemuaTour,
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.primary,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
+            child: const Text('Lewati Semua'),
           ),
-        ),
-      ),
-      TooltipActionButton.custom(
-        button: TextButton(
-          onPressed: _skipCurrentTour,
-          style: TextButton.styleFrom(
-            foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            minimumSize: Size.zero,
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-          child: const Text('Lewati'),
         ),
       ),
       TooltipActionButton(
@@ -292,16 +277,14 @@ class FeatureTour {
     });
   }
 
-  static Future<void> _skipCurrentTour() async {
-    final currentPage = _activePageKey;
-    if (currentPage != null) {
-      await FeatureTourService.markCompleted(currentPage);
-    }
+  /// Lewati seluruh tutorial sekaligus (coach mark semua halaman),
+  /// lalu tutup overlay yang sedang berjalan.
+  static Future<void> _lewatiSemuaTour() async {
+    await FeatureTourService.skipAll();
     ShowcaseView.get().dismiss();
   }
 
   static void _clearActiveTour() {
-    _progressText.value = '';
     _activeGeneration = null;
     _activePageKey = null;
     _activeKeys = const [];
