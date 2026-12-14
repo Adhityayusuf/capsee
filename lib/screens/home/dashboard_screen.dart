@@ -464,6 +464,7 @@ class _DashboardScreenState extends State<DashboardScreen>
         tutorialPageRequest: _tutorialPageRequest,
         tutorialRequest: _tutorialRequest,
         onChanged: _muatUlangLahan,
+        onBukaAkun: () => setState(() => _tab = 4),
       ),
       NotifikasiScreen(
         isActive: _tab == 3,
@@ -483,6 +484,10 @@ class _DashboardScreenState extends State<DashboardScreen>
           initialTab: 0,
           onBack: _closeActiveScan,
           onScanSaved: _muatUlangLahan,
+          onBukaAkun: () => setState(() {
+            _activeScanLand = null;
+            _tab = 4;
+          }),
         ),
     ];
 
@@ -1515,6 +1520,11 @@ class _DashboardScreenState extends State<DashboardScreen>
             builder: (_) => LandDetailScreen(
               land: landDataFromMap(land),
               initialTab: initialTab,
+              // Tutup detail lalu pindah ke tab Akun.
+              onBukaAkun: () {
+                Navigator.of(context).pop();
+                setState(() => _tab = 4);
+              },
             ),
           ),
         )

@@ -37,12 +37,17 @@ class LandDetailScreen extends StatefulWidget {
   final VoidCallback? onBack;
   final Future<void> Function()? onScanSaved;
 
+  /// Dipanggil saat ikon profil di AppBar ditekan — berpindah ke
+  /// halaman Akun pada dashboard.
+  final VoidCallback? onBukaAkun;
+
   const LandDetailScreen({
     super.key,
     required this.land,
     this.initialTab = 2,
     this.onBack,
     this.onScanSaved,
+    this.onBukaAkun,
   });
 
   @override
@@ -63,7 +68,6 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
   bool _isAnalyzing = false;
   bool _hasilScanTersimpan = false;
   bool _cameraOpen = false;
-  bool _bagianLocked = false;
   XFile? _selectedImage;
   Uint8List? _selectedImageBytes;
   String _bagianTanaman = 'otomatis';
@@ -78,6 +82,12 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
   );
   Map<String, dynamic>? _scanResult;
   Map<String, String>? _scanKeterangan;
+
+  // Penanda sinkronisasi posisi carousel bagian tanaman.
+  bool _sinkronBagianTerjadwal = false;
+
+  // Foto profil pengguna untuk ikon di AppBar (kosong = pakai ikon dummy).
+  String _fotoProfilUrl = '';
 
   // ── State cuaca ──
   Map<String, dynamic>? _cuaca; // prakiraan[0]
@@ -95,8 +105,23 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
     _tabIndex = widget.initialTab.clamp(0, 2).toInt();
     _cameraOpen = _tabIndex == 0;
     _loadCuaca();
+    _muatFotoProfil();
     if (_tabIndex == 2) _loadRiwayat(showLoading: true);
     _scheduleDetailTour();
+  }
+
+  /// Muat foto profil pengguna untuk ikon di pojok kanan atas. Gagal muat
+  /// tidak masalah — ikon dummy tetap dipakai.
+  Future<void> _muatFotoProfil() async {
+    try {
+      final profil = await getProfil();
+      if (!mounted) return;
+      setState(() {
+        _fotoProfilUrl = (profil['foto_url'] ?? '').toString().trim();
+      });
+    } catch (_) {
+      // Biarkan ikon dummy jika profil tidak bisa dimuat.
+    }
   }
 
   void _scheduleDetailTour() {
@@ -333,7 +358,6 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
   void _clearSelectedScan() {
     _selectedImage = null;
     _selectedImageBytes = null;
-    _bagianLocked = false;
     _hasilScanTersimpan = false;
     _hasilStatusModel = null;
     _hasilLabelModel = null;
@@ -347,7 +371,6 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
       _selectedImage = capture.file;
       _selectedImageBytes = capture.bytes;
       _bagianTanaman = capture.bagianTanaman;
-      _bagianLocked = false;
       _cameraOpen = false;
       _scanResult = null;
       _scanKeterangan = null;
@@ -355,10 +378,9 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
       _hasilLabelModel = null;
       _hasilSkorModel = null;
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _bagianController.jumpToPage(_bagianPageIndex(_bagianTanaman));
-    });
+    // Selaraskan posisi carousel dengan pilihan dari kamera (dengan retry
+    // sampai PageView terpasang — form bisa masih di luar viewport).
+    _scheduleSinkronBagian();
   }
 
   void _closeScanCamera() {
@@ -376,6 +398,66 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
     2 => 'buah',
     _ => 'otomatis',
   };
+
+  /// Perbarui pilihan bagian tanaman (dipakai oleh kartu maupun geseran).
+  /// Hasil pemeriksaan lalu dianggap basi dan direset.
+  void _setBagian(String bagian) {
+    setState(() {
+      _bagianTanaman = bagian;
+      _scanResult = null;
+      _scanKeterangan = null;
+    });
+  }
+
+  /// Ketuk kartu bagian tanaman: pilih bagian itu lalu geser carousel-nya
+  /// ke posisinya. Pilihan manual selalu diperbolehkan — model yang dipakai
+  /// "Periksa" selalu mengikuti pilihan terakhir di sini.
+  void _pilihBagianDariKartu(String bagian) {
+    if (_isAnalyzing) return;
+    _setBagian(bagian);
+    _scheduleSinkronBagian();
+  }
+
+  /// Jadwalkan penyesuaian posisi carousel ke pilihan [_bagianTanaman]
+  /// setelah frame berikutnya. Posisi bisa saja belum terpasang (form baru
+  /// muncul / masih di luar viewport) atau ter-reset saat form tampil ulang.
+  void _scheduleSinkronBagian() {
+    if (_sinkronBagianTerjadwal || !mounted || _selectedImage == null) return;
+    _sinkronBagianTerjadwal = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _sinkronBagianTerjadwal = false;
+      _sinkronHalamanBagian(percobaan: 0);
+    });
+  }
+
+  /// Posisi carousel harus selalu mengikuti pilihan bagian — pilihan di
+  /// state adalah sumber kebenaran, bukan sebaliknya. Tanpa ini, pilihan
+  /// dari kamera bisa "hilang" ketika carousel belum terpasang saat
+  /// `jumpToPage` dipanggil, sehingga Periksa jadi jalan seperti Otomatis.
+  void _sinkronHalamanBagian({required int percobaan}) {
+    if (!mounted || _selectedImage == null) return;
+    final target = _bagianPageIndex(_bagianTanaman);
+    if (_bagianController.hasClients) {
+      final halaman = _bagianController.page;
+      if (halaman == null) {
+        // Position belum siap (dimensi belum dihitung) — coba lagi nanti.
+        if (percobaan >= 10) return;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _sinkronHalamanBagian(percobaan: percobaan + 1);
+        });
+        return;
+      }
+      if (halaman.round() != target) {
+        _bagianController.jumpToPage(target);
+      }
+      return;
+    }
+    // PageView belum terpasang — coba lagi pada frame berikutnya.
+    if (percobaan >= 10) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _sinkronHalamanBagian(percobaan: percobaan + 1);
+    });
+  }
 
   /// Jalankan kedua model lalu pilih yang paling yakin.
   ///
@@ -533,13 +615,8 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
         if (mounted) {
           setState(() {
             _bagianTanaman = bagian;
-            _bagianLocked = true;
           });
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) {
-              _bagianController.jumpToPage(_bagianPageIndex(bagian));
-            }
-          });
+          _scheduleSinkronBagian();
         }
       }
 
@@ -753,7 +830,6 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
           mimeType: 'image/png',
         );
         _selectedImageBytes = bytes;
-        _bagianLocked = false;
         _cameraOpen = false;
         _scanResult = null;
         _scanKeterangan = null;
@@ -899,6 +975,9 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
 
   Widget _buildScanDetailsForm() {
     final p = context.palette;
+    // Saat form tampil (termasuk tampil ulang setelah pindah tab),
+    // pastikan posisi carousel sejajar dengan pilihan bagian tanaman.
+    _scheduleSinkronBagian();
     return CapseeCard(
       padding: const EdgeInsets.all(14),
       child: Column(
@@ -917,20 +996,21 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
           SizedBox(
             height: 104,
             child: IgnorePointer(
-              ignoring: _bagianLocked,
+              // Kunci hanya saat model sedang berjalan — di luar itu
+              // pilihan bagian bebas diubah agar model bisa diganti.
+              ignoring: _isAnalyzing,
               child: PageView(
                 controller: _bagianController,
                 onPageChanged: (index) {
-                  if (_bagianLocked) return;
+                  if (_isAnalyzing) return;
                   final bagian = _bagianFromPage(index);
-                  setState(() {
-                    _bagianTanaman = bagian;
-                    _scanResult = null;
-                    _scanKeterangan = null;
-                  });
+                  // Abaikan jika tidak berubah (mis. notifikasi dari
+                  // penyesuaian posisi hasil sinkronisasi).
+                  if (bagian != _bagianTanaman) _setBagian(bagian);
                 },
                 children: [
                   _plantPartSlide(
+                    bagian: 'otomatis',
                     icon: Icons.auto_awesome_outlined,
                     title: 'Otomatis',
                     description:
@@ -938,12 +1018,14 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
                     selected: _bagianTanaman == 'otomatis',
                   ),
                   _plantPartSlide(
+                    bagian: 'daun',
                     icon: Icons.eco_outlined,
                     title: 'Daun',
                     description: 'Periksa bercak, perubahan warna, atau hama.',
                     selected: _bagianTanaman == 'daun',
                   ),
                   _plantPartSlide(
+                    bagian: 'buah',
                     icon: Icons.local_florist_outlined,
                     title: 'Buah',
                     description: 'Periksa kondisi dan gejala pada buah cabai.',
@@ -1014,6 +1096,7 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
   }
 
   Widget _plantPartSlide({
+    required String bagian,
     required IconData icon,
     required String title,
     required String description,
@@ -1022,7 +1105,10 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
     final p = context.palette;
     return Padding(
       padding: const EdgeInsets.only(right: 10),
-      child: Container(
+      child: GestureDetector(
+        // Selain digeser, kartu juga bisa diketuk untuk memilih bagian.
+        onTap: () => _pilihBagianDariKartu(bagian),
+        child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: selected ? p.accentSoft : p.surfaceAlt,
@@ -1046,6 +1132,7 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
             ),
           ],
         ),
+      ),
       ),
     );
   }
@@ -1420,17 +1507,30 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
         Padding(
           padding: const EdgeInsets.only(right: 16, left: 4),
           child: GestureDetector(
-            onTap: () {
-              // TODO: buka profil pengguna
-            },
-            child: Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: p.primary,
-                shape: BoxShape.circle,
+            onTap: widget.onBukaAkun,
+            child: Tooltip(
+              message: 'Buka halaman akun',
+              child: Container(
+                width: 34,
+                height: 34,
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: p.primary,
+                  shape: BoxShape.circle,
+                ),
+                child: _fotoProfilUrl.isNotEmpty
+                    ? Image.network(
+                        _fotoProfilUrl,
+                        fit: BoxFit.cover,
+                        // Kalau URL foto gagal dimuat, kembali ke ikon dummy.
+                        errorBuilder: (_, _, _) => Icon(
+                          Icons.person_rounded,
+                          size: 18,
+                          color: p.onPrimary,
+                        ),
+                      )
+                    : Icon(Icons.person_rounded, size: 18, color: p.onPrimary),
               ),
-              child: Icon(Icons.person_rounded, size: 18, color: p.onPrimary),
             ),
           ),
         ),

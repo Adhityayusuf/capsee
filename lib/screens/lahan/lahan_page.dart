@@ -134,12 +134,17 @@ class LahanPage extends StatefulWidget {
   /// (dashboard) bisa memuat ulang daftarnya juga.
   final VoidCallback? onChanged;
 
+  /// Dipanggil saat ikon profil di detail lahan ditekan — berpindah ke
+  /// halaman Akun pada dashboard.
+  final VoidCallback? onBukaAkun;
+
   const LahanPage({
     super.key,
     this.isActive = false,
     this.tutorialPageRequest,
     this.tutorialRequest = 0,
     this.onChanged,
+    this.onBukaAkun,
   });
 
   @override
@@ -267,6 +272,12 @@ class _LahanPageState extends State<LahanPage> {
                     (land['interval_siram_minggu'] as num?)?.toInt() ?? 1,
                 photoUrl: land['foto_url']?.toString(),
               ),
+              // Tutup detail lalu pindah ke tab Akun di dashboard.
+              onBukaAkun: () {
+                if (!mounted) return;
+                Navigator.of(context).pop();
+                widget.onBukaAkun?.call();
+              },
             ),
           ),
         )
