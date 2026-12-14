@@ -139,10 +139,7 @@ class _AkunScreenState extends State<AkunScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Panduan Singkat',
-                    style: AppText.title(sheetContext),
-                  ),
+                  Text('Panduan Singkat', style: AppText.title(sheetContext)),
                   const SizedBox(height: 2),
                   Text(
                     'Pilih halaman yang ingin dipandu ulang. Panduan hanya '
@@ -258,148 +255,157 @@ class _AkunScreenState extends State<AkunScreen> {
             final currentMode = themeScope?.value ?? ThemeMode.light;
             final currentFont = fontScope?.value ?? AppFontSize.normal;
 
-            return SafeArea(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 40,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: p.border,
-                          borderRadius: BorderRadius.circular(2),
+            // Latar sheet diambil dari palette modalContext agar ikut
+            // berubah saat tema dipratinjau (terang/gelap/sistem).
+            return Container(
+              decoration: BoxDecoration(
+                color: p.surface,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(24),
+                ),
+              ),
+              child: SafeArea(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: p.border,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Pengaturan Tampilan',
-                      style: AppText.headline(modalContext),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Sesuaikan tema dan kenyamanan membaca teks aplikasi.',
-                      style: AppText.bodySm(modalContext),
-                    ),
-                    const SizedBox(height: 20),
-
-                    // Selector Tema
-                    Text(
-                      'TEMA APLIKASI',
-                      style: AppText.overline(modalContext, color: p.icon),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        for (var i = 0; i < themeOptions.length; i++) ...[
-                          if (i > 0) const SizedBox(width: 8),
-                          Expanded(
-                            child: _ThemeOptionChip(
-                              label: themeOptions[i].label,
-                              icon: themeOptions[i].icon,
-                              isSelected:
-                                  currentMode == themeOptions[i].mode,
-                              onTap: () {
-                                themeScope?.value = themeOptions[i].mode;
-                                setModalState(() {});
-                              },
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 24),
-
-                    // Selector Ukuran Font
-                    Text(
-                      'UKURAN HURUF',
-                      style: AppText.overline(modalContext, color: p.icon),
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: AppFontSize.values.map((size) {
-                        final isSelected = currentFont == size;
-                        return ChoiceChip(
-                          label: Text(
-                            size.label,
-                            style: AppText.bodySm(modalContext).copyWith(
-                              fontWeight: isSelected
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                              color: isSelected ? p.onPrimary : p.title,
-                            ),
-                          ),
-                          selected: isSelected,
-                          selectedColor: p.primary,
-                          backgroundColor: p.surfaceAlt,
-                          side: BorderSide(
-                            color: isSelected ? p.primary : p.border,
-                          ),
-                          onSelected: (selected) {
-                            if (selected) {
-                              fontScope?.value = size;
-                              setModalState(() {});
-                            }
-                          },
-                        );
-                      }).toList(),
-                    ),
-                    const SizedBox(height: 20),
-
-                    // Preview Kotak Teks
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: p.surfaceAlt,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: p.border),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Pengaturan Tampilan',
+                        style: AppText.headline(modalContext),
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      const SizedBox(height: 4),
+                      Text(
+                        'Sesuaikan tema dan kenyamanan membaca teks aplikasi.',
+                        style: AppText.bodySm(modalContext),
+                      ),
+                      const SizedBox(height: 20),
+
+                      // Selector Tema
+                      Text(
+                        'TEMA APLIKASI',
+                        style: AppText.overline(modalContext, color: p.icon),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
                         children: [
-                          Text(
-                            'Pratinjau Teks',
-                            style: AppText.title(modalContext),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Teks ini memperlihatkan bagaimana judul, isi, dan tombol berubah secara responsif.',
-                            style: AppText.body(modalContext),
-                          ),
-                          const SizedBox(height: 12),
-                          FilledButton.icon(
-                            onPressed: () async {
-                              saved = true;
-                              await AppearancePreferences.save(
-                                themeMode: themeScope?.value,
-                                fontSize: fontScope?.value,
-                              );
-                              if (!sheetContext.mounted) return;
-                              Navigator.of(sheetContext).pop();
-                              if (!mounted) return;
-                              ScaffoldMessenger.of(this.context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Pengaturan tampilan berhasil disimpan',
-                                  ),
-                                  duration: Duration(seconds: 2),
-                                ),
-                              );
-                            },
-                            icon: const Icon(Icons.check, size: 16),
-                            label: const Text('Simpan & Terapkan'),
-                          ),
+                          for (var i = 0; i < themeOptions.length; i++) ...[
+                            if (i > 0) const SizedBox(width: 8),
+                            Expanded(
+                              child: _ThemeOptionChip(
+                                label: themeOptions[i].label,
+                                icon: themeOptions[i].icon,
+                                isSelected: currentMode == themeOptions[i].mode,
+                                onTap: () {
+                                  themeScope?.value = themeOptions[i].mode;
+                                  setModalState(() {});
+                                },
+                              ),
+                            ),
+                          ],
                         ],
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 24),
+
+                      // Selector Ukuran Font
+                      Text(
+                        'UKURAN HURUF',
+                        style: AppText.overline(modalContext, color: p.icon),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: AppFontSize.values.map((size) {
+                          final isSelected = currentFont == size;
+                          return ChoiceChip(
+                            label: Text(
+                              size.label,
+                              style: AppText.bodySm(modalContext).copyWith(
+                                fontWeight: isSelected
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: isSelected ? p.onPrimary : p.title,
+                              ),
+                            ),
+                            selected: isSelected,
+                            selectedColor: p.primary,
+                            backgroundColor: p.surfaceAlt,
+                            side: BorderSide(
+                              color: isSelected ? p.primary : p.border,
+                            ),
+                            onSelected: (selected) {
+                              if (selected) {
+                                fontScope?.value = size;
+                                setModalState(() {});
+                              }
+                            },
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 20),
+
+                      // Preview Kotak Teks
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: p.surfaceAlt,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: p.border),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Pratinjau Teks',
+                              style: AppText.title(modalContext),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Teks ini memperlihatkan bagaimana judul, isi, dan tombol berubah secara responsif.',
+                              style: AppText.body(modalContext),
+                            ),
+                            const SizedBox(height: 12),
+                            FilledButton.icon(
+                              onPressed: () async {
+                                saved = true;
+                                await AppearancePreferences.save(
+                                  themeMode: themeScope?.value,
+                                  fontSize: fontScope?.value,
+                                );
+                                if (!sheetContext.mounted) return;
+                                Navigator.of(sheetContext).pop();
+                                if (!mounted) return;
+                                ScaffoldMessenger.of(this.context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Pengaturan tampilan berhasil disimpan',
+                                    ),
+                                    duration: Duration(seconds: 2),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.check, size: 16),
+                              label: const Text('Simpan & Terapkan'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             );
@@ -431,9 +437,9 @@ class _AkunScreenState extends State<AkunScreen> {
         title: 'Edit Profil',
         subtitle: 'Ubah identitas, foto profil, dan kontak lahan',
         onTap: () async {
-          await Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const EditProfileScreen()),
-          );
+          await Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const EditProfileScreen()));
           if (mounted) _loadProfil();
         },
       ),
@@ -700,17 +706,20 @@ class _AkunScreenState extends State<AkunScreen> {
                         errorBuilder: (_, _, _) => Center(
                           child: Text(
                             inisial,
-                            style: AppText.display(context,
-                                    color: p.onAccentSoft)
-                                .copyWith(fontWeight: FontWeight.w800),
+                            style: AppText.display(
+                              context,
+                              color: p.onAccentSoft,
+                            ).copyWith(fontWeight: FontWeight.w800),
                           ),
                         ),
                       )
                     : Center(
                         child: Text(
                           inisial,
-                          style: AppText.display(context, color: p.onAccentSoft)
-                              .copyWith(fontWeight: FontWeight.w800),
+                          style: AppText.display(
+                            context,
+                            color: p.onAccentSoft,
+                          ).copyWith(fontWeight: FontWeight.w800),
                         ),
                       ),
               ),
@@ -763,9 +772,7 @@ class _AkunScreenState extends State<AkunScreen> {
               ),
               const SizedBox(width: 8),
               Text(
-                _jumlahLahan == null
-                    ? '-'
-                    : '$_jumlahLahan Petak Terdaftar',
+                _jumlahLahan == null ? '-' : '$_jumlahLahan Petak Terdaftar',
                 style: AppText.bodySm(
                   context,
                   color: p.title,
@@ -834,8 +841,7 @@ class _AkunScreenState extends State<AkunScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Capsee', style: AppText.title(ctx)),
-                    Text('v${AppInfo.version}',
-                        style: AppText.caption(ctx)),
+                    Text('v${AppInfo.version}', style: AppText.caption(ctx)),
                   ],
                 ),
               ),
@@ -846,8 +852,10 @@ class _AkunScreenState extends State<AkunScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(AppInfo.tagline,
-                    style: AppText.subtitle(ctx, color: p.accent)),
+                Text(
+                  AppInfo.tagline,
+                  style: AppText.subtitle(ctx, color: p.accent),
+                ),
                 const SizedBox(height: 12),
                 Text(
                   'Capsee membantu petani cabai memantau kesehatan tanaman, '
@@ -881,7 +889,8 @@ class _AkunScreenState extends State<AkunScreen> {
     );
   }
 
-  Widget _buildSection(    String title,
+  Widget _buildSection(
+    String title,
     String trailing,
     Color trailingColor,
     List<_MenuItem> items,
@@ -1133,4 +1142,3 @@ class _ThemeOptionChip extends StatelessWidget {
     );
   }
 }
-
