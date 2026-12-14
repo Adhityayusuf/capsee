@@ -113,7 +113,6 @@ class ScanValidasiGagalScreen extends StatelessWidget {
                   Navigator.maybePop(context);
                   onAmbilUlang();
                 },
-                icon: const Icon(Icons.photo_camera_rounded, size: 18),
                 label: const Text('Ambil Gambar Ulang'),
               ),
             ),
@@ -126,7 +125,6 @@ class ScanValidasiGagalScreen extends StatelessWidget {
                   Navigator.maybePop(context);
                   onPilihLain();
                 },
-                icon: const Icon(Icons.photo_library_rounded, size: 18),
                 label: const Text('Pilih Gambar Lain'),
               ),
             ),
