@@ -1,15 +1,28 @@
 import 'package:flutter/foundation.dart';
+import '../../models/treatment_recommendation.dart';
 import '../../services/pemindaian_service.dart';
 
 /// Model representasi data penyakit cabai
-/// yang diambil langsung dari database PostgreSQL (tabel `penyakit`).
+/// yang diambil langsung dari database PostgreSQL (tabel `penyakit`
+/// beserta turunannya: `penanganan`, `deskripsi`, `langkah_tindakan`).
 class DiseaseInfo {
   final String id;
   final String key;
   final String name;
   final String? latinName;
   final String description;
+
+  /// Ringkasan teks penanganan (fallback untuk klien lama).
   final String treatment;
+
+  /// Poin penanganan per langkah dari tabel `penanganan`.
+  final List<TreatmentPoint> treatments;
+
+  /// Poin deskripsi/gejala dari tabel `deskripsi`.
+  final List<DescriptionPoint> descriptionPoints;
+
+  /// Langkah tindakan dari tabel `langkah_tindakan`.
+  final List<ActionStep> actionSteps;
 
   const DiseaseInfo({
     this.id = '',
@@ -17,37 +30,75 @@ class DiseaseInfo {
     required this.name,
     this.latinName,
     required this.description,
-    required this.treatment,
+    this.treatment = '',
+    this.treatments = const [],
+    this.descriptionPoints = const [],
+    this.actionSteps = const [],
   });
 
   factory DiseaseInfo.fromJson(Map<String, dynamic> json) {
-    // Penanganan diambil dari kolom 'penanganan' tabel penyakit,
-    // atau dari relasi 'daftar_penanganan' jika ada.
-    String penangananText = json['penanganan']?.toString() ?? '';
-    if (penangananText.isEmpty && json['daftar_penanganan'] is List) {
-      final list = json['daftar_penanganan'] as List;
-      final lines = <String>[];
-      for (final item in list) {
+    String str(Object? v) => v?.toString().trim() ?? '';
+
+    // Poin penanganan dari tabel `penanganan` (kolom baru judul/isi/urutan,
+    // dengan fallback ke kolom lama nama_produk/cara_pakai).
+    final treatments = <TreatmentPoint>[];
+    if (json['daftar_penanganan'] is List) {
+      for (final item in json['daftar_penanganan'] as List) {
         if (item is Map) {
-          final prod = item['nama_produk']?.toString() ?? '';
-          final dosis = item['dosis']?.toString() ?? '';
-          final cara = item['cara_pakai']?.toString() ?? '';
-          var line = '- $prod';
-          if (dosis.isNotEmpty) line += ' ($dosis)';
-          if (cara.isNotEmpty) line += ': $cara';
-          lines.add(line);
+          treatments.add(TreatmentPoint.fromJson(Map<String, dynamic>.from(item)));
         }
       }
-      penangananText = lines.join('\n');
+    }
+    treatments.sort((a, b) => a.urutan.compareTo(b.urutan));
+
+    // Poin deskripsi/gejala dari tabel `deskripsi`.
+    final descriptionPoints = <DescriptionPoint>[];
+    final rawDeskripsi = json['daftar_deskripsi'] ?? json['pencegahan'];
+    if (rawDeskripsi is List) {
+      for (final item in rawDeskripsi) {
+        if (item is Map) {
+          descriptionPoints.add(
+            DescriptionPoint.fromJson(Map<String, dynamic>.from(item)),
+          );
+        }
+      }
+    }
+    descriptionPoints.sort((a, b) => a.urutan.compareTo(b.urutan));
+
+    // Langkah tindakan.
+    final actionSteps = <ActionStep>[];
+    if (json['langkah_tindakan'] is List) {
+      for (final item in json['langkah_tindakan'] as List) {
+        if (item is Map) {
+          actionSteps.add(ActionStep.fromJson(Map<String, dynamic>.from(item)));
+        }
+      }
+    }
+    actionSteps.sort((a, b) => a.urutan.compareTo(b.urutan));
+
+    // Teks ringkasan: kolom lama `penanganan` (jika masih ada) atau
+    // dirangkai dari poin penanganan.
+    var penangananText = str(json['penanganan']);
+    if (penangananText.isEmpty && treatments.isNotEmpty) {
+      penangananText = treatments.map((t) {
+        final judul = t.judul.isNotEmpty ? t.judul : t.namaProduk;
+        final line = StringBuffer('- $judul');
+        if (t.dosis.isNotEmpty) line.write(' (${t.dosis})');
+        if (t.isi.isNotEmpty) line.write(': ${t.isi}');
+        return line.toString();
+      }).join('\n');
     }
 
     return DiseaseInfo(
-      id: json['id']?.toString() ?? '',
-      key: json['kelas']?.toString() ?? json['nama']?.toString() ?? '',
-      name: json['nama']?.toString() ?? '',
+      id: str(json['id']),
+      key: str(json['kelas']).isNotEmpty ? str(json['kelas']) : str(json['nama']),
+      name: str(json['nama']),
       latinName: json['nama_latin']?.toString(),
-      description: json['deskripsi']?.toString() ?? '',
+      description: str(json['deskripsi']),
       treatment: penangananText,
+      treatments: treatments,
+      descriptionPoints: descriptionPoints,
+      actionSteps: actionSteps,
     );
   }
 }

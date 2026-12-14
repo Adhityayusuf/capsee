@@ -26,9 +26,9 @@ import 'api_client.dart';
 /// Mengembalikan Map berisi:
 /// - 'pemindaian': hasil scan utama
 /// - 'penyakit': data penyakit (null jika sehat)
-/// - 'penanganan': list rekomendasi obat/penanganan
-/// - 'langkah_tindakan': list langkah darurat
-/// - 'pencegahan': list tips pencegahan
+/// - 'penanganan': list poin penanganan (per langkah, dari tabel penanganan)
+/// - 'langkah_tindakan': list langkah tindakan
+/// - 'daftar_deskripsi': list poin deskripsi/gejala (tabel deskripsi)
 Future<Map<String, dynamic>> uploadScan({
   required XFile file,
   required String idLahan,
@@ -79,8 +79,8 @@ Future<List<Map<String, dynamic>>> getRiwayatScan(String idLahan) async {
   return List<Map<String, dynamic>>.from(body['pemindaian']);
 }
 
-/// Ambil detail satu hasil scan beserta penyakit, penanganan,
-/// langkah tindakan, dan pencegahan.
+/// Ambil detail satu hasil scan beserta penyakit, poin penanganan,
+/// langkah tindakan, dan poin deskripsi/gejala.
 Future<Map<String, dynamic>> getDetailScan(String idScan) async {
   final res = await apiGet(
     '/api/pemindaian/$idScan',

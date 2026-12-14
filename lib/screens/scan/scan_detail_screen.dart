@@ -102,8 +102,8 @@ class _ScanDetailScreenState extends State<ScanDetailScreen> {
     final langkah = List<Map<String, dynamic>>.from(
       _data!['langkah_tindakan'] ?? [],
     );
-    final pencegahan = List<Map<String, dynamic>>.from(
-      _data!['pencegahan'] ?? [],
+    final daftarDeskripsi = List<Map<String, dynamic>>.from(
+      _data!['daftar_deskripsi'] ?? _data!['pencegahan'] ?? [],
     );
 
     final status = (scan['status_hasil'] ?? '').toString();
@@ -185,28 +185,41 @@ class _ScanDetailScreenState extends State<ScanDetailScreen> {
             ],
           ),
         ),
-        if (penyakit != null &&
-            (penyakit['penanganan'] ?? '').toString().trim().isNotEmpty) ...[
+        if (daftarDeskripsi.isNotEmpty) ...[
           const SizedBox(height: AppSpace.gapMd),
           const SectionHeader(
-            icon: Icons.medical_services_outlined,
-            title: 'Penanganan Rekomendasi',
+            icon: Icons.description_outlined,
+            title: 'Ciri-Ciri Gejala',
           ),
           const SizedBox(height: AppSpace.gapSm),
-          CapseeCard(
-            padding: const EdgeInsets.all(AppSpace.tile),
-            child: Text(
-              (penyakit['penanganan'] ?? '').toString().trim(),
-              style: AppText.body(context),
+          for (final c in daftarDeskripsi)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpace.gapSm),
+              child: CapseeCard(
+                padding: const EdgeInsets.all(AppSpace.tile),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      (c['judul'] ?? '-').toString(),
+                      style: AppText.subtitle(context),
+                    ),
+                    if ((c['isi'] ?? c['deskripsi'] ?? '').toString().isNotEmpty)
+                      Text(
+                        (c['isi'] ?? c['deskripsi']).toString(),
+                        style: AppText.bodySm(context),
+                      ),
+                  ],
+                ),
+              ),
             ),
-          ),
         ],
         if (penanganan.isNotEmpty) ...[
           const SizedBox(height: AppSpace.gapMd),
           SectionHeader(
             icon: Icons.medical_services_outlined,
-            title: 'Penanganan',
-            subtitle: '${penanganan.length} rekomendasi',
+            title: 'Rekomendasi Penanganan',
+            subtitle: '${penanganan.length} langkah',
           ),
           const SizedBox(height: AppSpace.gapSm),
           for (final t in penanganan)
@@ -217,19 +230,42 @@ class _ScanDetailScreenState extends State<ScanDetailScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      (t['nama_produk'] ?? '-').toString(),
-                      style: AppText.subtitle(context),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            (t['judul'] ?? t['nama_produk'] ?? '-')
+                                .toString(),
+                            style: AppText.subtitle(context),
+                          ),
+                        ),
+                        if ((t['jenis'] ?? '').toString().isNotEmpty)
+                          StatusBadge(
+                            label: (t['jenis'] ?? '').toString(),
+                            kind: BadgeKind.info,
+                          ),
+                      ],
                     ),
+                    if ((t['isi'] ?? t['cara_pakai'] ?? '').toString().isNotEmpty)
+                      Text(
+                        (t['isi'] ?? t['cara_pakai']).toString(),
+                        style: AppText.bodySm(context),
+                      ),
                     if ((t['dosis'] ?? '').toString().isNotEmpty)
                       Text(
                         'Dosis: ${t['dosis']}',
                         style: AppText.caption(context),
                       ),
-                    if ((t['cara_pakai'] ?? '').toString().isNotEmpty)
+                    if ((t['waktu_aplikasi'] ?? '').toString().isNotEmpty)
                       Text(
-                        (t['cara_pakai'] ?? '').toString(),
-                        style: AppText.bodySm(context),
+                        'Waktu aplikasi: ${t['waktu_aplikasi']}',
+                        style: AppText.caption(context),
+                      ),
+                    if ((t['frekuensi'] ?? '').toString().isNotEmpty)
+                      Text(
+                        'Frekuensi: ${t['frekuensi']}',
+                        style: AppText.caption(context),
                       ),
                   ],
                 ),
@@ -258,32 +294,6 @@ class _ScanDetailScreenState extends State<ScanDetailScreen> {
                     if ((l['deskripsi'] ?? '').toString().isNotEmpty)
                       Text(
                         (l['deskripsi'] ?? '').toString(),
-                        style: AppText.bodySm(context),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-        ],
-        if (pencegahan.isNotEmpty) ...[
-          const SizedBox(height: AppSpace.gapMd),
-          SectionHeader(icon: Icons.shield_outlined, title: 'Pencegahan'),
-          const SizedBox(height: AppSpace.gapSm),
-          for (final c in pencegahan)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpace.gapSm),
-              child: CapseeCard(
-                padding: const EdgeInsets.all(AppSpace.tile),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      (c['judul'] ?? '-').toString(),
-                      style: AppText.subtitle(context),
-                    ),
-                    if ((c['deskripsi'] ?? '').toString().isNotEmpty)
-                      Text(
-                        (c['deskripsi'] ?? '').toString(),
                         style: AppText.bodySm(context),
                       ),
                   ],
