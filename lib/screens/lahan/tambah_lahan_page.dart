@@ -289,16 +289,9 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(
-            Icons.add_a_photo_outlined,
-            color: p.icon,
-            size: 42,
-          ),
+          Icon(Icons.add_a_photo_outlined, color: p.icon, size: 42),
           const SizedBox(height: 8),
-          Text(
-            'Belum ada foto lahan',
-            style: AppText.bodySm(context),
-          ),
+          Text('Belum ada foto lahan', style: AppText.bodySm(context)),
         ],
       ),
     );
@@ -549,73 +542,9 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
         child: Column(
           children: [
-            // Banner Kalibrasi Presisi ML
-            Showcase(
-              key: _identityTourKey,
-              title: 'Identitas lahan',
-              description:
-                  'Isi nama dan lokasi lahan agar data kebun dapat dipantau dengan benar.',
-              child: CapseeCard(
-                child: Column(
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: p.accentSoft,
-                            borderRadius: BorderRadius.circular(
-                              AppSpace.radiusTile,
-                            ),
-                          ),
-                          child: Icon(Icons.eco, color: p.accent, size: 26),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Kalibrasi Presisi ML',
-                                style: AppText.title(context),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Lengkapi parameter kebun untuk kalibrasi algoritma pemantauan tanaman cabai Anda secara akurat.',
-                                style: AppText.bodySm(context),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    const Divider(height: 1, thickness: 0.8),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Icon(Icons.auto_awesome, color: p.accent, size: 18),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            'Akurasi deteksi patogen meningkat hingga 94.8%',
-                            style: AppText.bodySm(
-                              context,
-                              color: p.accent,
-                            ).copyWith(fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-
             // Card 1: Identitas & Lokasi Kebun
             _buildCardWrapper(
+              showcaseKey: _identityTourKey,
               title: 'Identitas & Lokasi Kebun',
               sectionTag: 'Seksi 1/2',
               tagColor: p.accentSoft,
@@ -1002,9 +931,10 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
     required Color tagColor,
     required Color tagTextColor,
     required List<Widget> children,
+    GlobalKey? showcaseKey,
   }) {
     final p = context.palette;
-    return CapseeCard(
+    final card = CapseeCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1041,6 +971,15 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
           ...children,
         ],
       ),
+    );
+
+    if (showcaseKey == null) return card;
+    return Showcase(
+      key: showcaseKey,
+      title: 'Identitas lahan',
+      description:
+          'Isi nama dan lokasi lahan agar data kebun dapat dipantau dengan benar.',
+      child: card,
     );
   }
 

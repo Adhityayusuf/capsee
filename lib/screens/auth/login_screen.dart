@@ -73,14 +73,11 @@ class _LoginScreenState extends State<LoginScreen> {
           const SizedBox(height: 24),
           const AuthHeader(
             title: 'Masuk ke Capsee',
-            subtitle: 'Pantau kesehatan tanaman cabai Anda dengan presisi AI.',
           ),
           const SizedBox(height: 28),
           _buildFormCard(),
           const SizedBox(height: 28),
           _buildRegisterRow(),
-          const SizedBox(height: 28),
-          _buildFooter(),
         ],
       ),
     );
@@ -223,24 +220,6 @@ class _LoginScreenState extends State<LoginScreen> {
           child: Text(
             'Daftar',
             style: AppText.subtitle(context, color: p.accent),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildFooter() {
-    final p = context.palette;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Icon(Icons.view_agenda_outlined, size: 18, color: p.icon),
-        const SizedBox(width: 8),
-        Flexible(
-          child: Text(
-            'SISTEM PERTANIAN PRESISI • TERENKRIPSI',
-            style: AppText.overline(context, color: p.icon)
-                .copyWith(letterSpacing: 0.3),
           ),
         ),
       ],
