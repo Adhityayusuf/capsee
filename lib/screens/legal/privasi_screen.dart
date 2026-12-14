@@ -12,7 +12,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/app_info.dart';
@@ -52,10 +51,9 @@ class _PrivasiScreenState extends State<PrivasiScreen> {
     '3. Keamanan Data',
     '4. Retensi Data',
     '5. Hak Petani',
-    '6. Kontak DPO',
   ];
 
-  final _keys = List.generate(6, (_) => GlobalKey());
+  final _keys = List.generate(5, (_) => GlobalKey());
   final _consentKey = GlobalKey();
 
   bool _consent = false;
@@ -135,8 +133,6 @@ class _PrivasiScreenState extends State<PrivasiScreen> {
                   _sec4(),
                   const SizedBox(height: 24),
                   _sec5(),
-                  const SizedBox(height: 24),
-                  _sec6(),
                   const SizedBox(height: 32),
                   _buildActions(context),
                 ],
@@ -627,87 +623,6 @@ class _PrivasiScreenState extends State<PrivasiScreen> {
           ),
         ],
       ),
-    );
-  }
-
-  // ───────── 6. Kontak DPO ─────────
-  Widget _sec6() {
-    return _section(
-      index: 5,
-      title: 'Kontak Petugas Perlindungan Data (DPO)',
-      bg: context.palette.surfaceAlt,
-      badgeBg: context.palette.surfaceAlt,
-      gap: 12,
-      children: [
-        Text(
-          'Jika Anda memiliki pertanyaan mengenai tata kelola privasi atau hendak mengeksekusi hak data Anda, silakan hubungi tim DPO Capsee:',
-          style: _small,
-        ),
-        const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: context.palette.surface,
-            borderRadius: BorderRadius.circular(AppSpace.radiusTile),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 10,
-                runSpacing: 2,
-                children: [
-                  Icon(
-                    Icons.mail_outline,
-                    size: 20,
-                    color: context.palette.accent,
-                  ),
-                  Text('Email:', style: AppText.subtitle(context)),
-                  InkWell(
-                    onTap: () async {
-                      await Clipboard.setData(
-                        const ClipboardData(text: 'privasi@capsee.id'),
-                      );
-                      if (!mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Email disalin ke papan klip'),
-                        ),
-                      );
-                    },
-                    child: Text(
-                      'privasi@capsee.id',
-                      style:
-                          AppText.bodySm(
-                            context,
-                            color: context.palette.accent,
-                          ).copyWith(
-                            decoration: TextDecoration.underline,
-                            decorationColor: context.palette.accent,
-                          ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 10,
-                runSpacing: 2,
-                children: [
-                  Icon(Icons.schedule, size: 20, color: context.palette.accent),
-                  Text('Layanan respons:', style: AppText.subtitle(context)),
-                  Text(
-                    'Senin – Sabtu, 08:00 – 17:00 WIB',
-                    style: AppText.bodySm(context),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 

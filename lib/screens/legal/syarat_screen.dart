@@ -12,7 +12,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/app_info.dart';
@@ -80,11 +79,10 @@ class _SyaratScreenState extends State<SyaratScreen> {
     '3. Deteksi ML',
     '4. Data Lahan',
     '5. Tanggung Jawab',
-    '6. Kontak',
   ];
 
   final _scroll = ScrollController();
-  final _keys = List.generate(6, (_) => GlobalKey());
+  final _keys = List.generate(5, (_) => GlobalKey());
 
   bool _consent = true;
   _AgreeState _agree = _AgreeState.idle;
@@ -161,8 +159,6 @@ class _SyaratScreenState extends State<SyaratScreen> {
                   _pasal4(),
                   const SizedBox(height: 32),
                   _pasal5(),
-                  const SizedBox(height: 32),
-                  _pasal6(),
                   const SizedBox(height: 24),
                   _buildAcceptance(context),
                 ],
@@ -688,75 +684,6 @@ class _SyaratScreenState extends State<SyaratScreen> {
         Icons.science_outlined,
         context.palette.icon,
         'Kekeliruan dosis pencampuran bahan aktif pestisida yang dilakukan secara mandiri di luar panduan kemasan produk.',
-      ),
-    ]);
-  }
-
-  // ───────── Pasal 6 ─────────
-  Widget _pasal6() {
-    return _section(5, 'Pembaruan & Saluran Bantuan', [
-      Text(
-        'Ketentuan ini dapat disesuaikan berkala mengikuti perkembangan teknologi dan regulasi kementerian terkait. Setiap pembaruan material akan dikirimkan melalui notifikasi aplikasi paling lambat 7 hari sebelum efektif.',
-        style: _body,
-      ),
-      const SizedBox(height: 16),
-      Container(
-        padding: const EdgeInsets.all(AppSpace.page),
-        decoration: BoxDecoration(
-          color: context.palette.surfaceAlt,
-          borderRadius: BorderRadius.circular(AppSpace.radiusTile),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Pusat Resolusi Masalah Pertanian:',
-              style: AppText.subtitle(context),
-            ),
-            const SizedBox(height: 4),
-            InkWell(
-              onTap: () async {
-                await Clipboard.setData(
-                  const ClipboardData(text: 'bantuan@capsee.id'),
-                );
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Email disalin ke papan klip')),
-                );
-              },
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 4,
-                  children: [
-                    Icon(
-                      Icons.mail_outline,
-                      size: 20,
-                      color: context.palette.accent,
-                    ),
-                    Text(
-                      'bantuan@capsee.id',
-                      style:
-                          AppText.headline(
-                            context,
-                            color: context.palette.accent,
-                          ).copyWith(
-                            decoration: TextDecoration.underline,
-                            decorationColor: context.palette.accent,
-                          ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Layanan respon aktif: Senin - Sabtu, 07:00 - 17:00 WIB',
-              style: _small,
-            ),
-          ],
-        ),
       ),
     ]);
   }
