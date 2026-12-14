@@ -5,6 +5,17 @@ class FeatureTourService {
   FeatureTourService._();
 
   static const completedPagesKey = 'feature_tour_completed_pages';
+  static const _allPageKeys = {
+    'dashboard',
+    'riwayat_scan',
+    'lahan',
+    'notifikasi',
+    'akun',
+    'detail_lahan',
+    'jadwal',
+    'tambah_lahan',
+    'bantuan_faq',
+  };
 
   static Future<bool> shouldShow(String pageKey) async {
     final completed = await _completedPages();
@@ -17,6 +28,13 @@ class FeatureTourService {
     if (completed.add(pageKey)) {
       await _saveCompletedPages(prefs, completed);
     }
+  }
+
+  static Future<void> markAllCompleted() async {
+    final prefs = await SharedPreferences.getInstance();
+    final completed = await _completedPages(prefs)
+      ..addAll(_allPageKeys);
+    await _saveCompletedPages(prefs, completed);
   }
 
   static Future<void> resetPage(String pageKey) async {
@@ -33,9 +51,7 @@ class FeatureTourService {
     await prefs.remove(completedPagesKey);
   }
 
-  static Future<Set<String>> _completedPages([
-    SharedPreferences? prefs,
-  ]) async {
+  static Future<Set<String>> _completedPages([SharedPreferences? prefs]) async {
     final storage = prefs ?? await SharedPreferences.getInstance();
     return {...?storage.getStringList(completedPagesKey)};
   }
