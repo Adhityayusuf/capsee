@@ -72,6 +72,7 @@ class _AkunScreenState extends State<AkunScreen> {
   bool _tourScheduled = false;
 
   Map<String, dynamic>? _profil;
+  int? _jumlahLahan;
   bool _isLoading = true;
 
   @override
@@ -79,6 +80,7 @@ class _AkunScreenState extends State<AkunScreen> {
     super.initState();
     FeatureTour.register();
     _loadProfil();
+    _loadJumlahLahan();
   }
 
   @override
@@ -87,6 +89,8 @@ class _AkunScreenState extends State<AkunScreen> {
     if (widget.isActive && !oldWidget.isActive) {
       _tourScheduled = false;
       _scheduleTour();
+      // Segarkan jumlah petak agar bertambah bila user baru menambah lahan.
+      _loadJumlahLahan();
     }
     if (widget.tutorialRequest != oldWidget.tutorialRequest &&
         widget.tutorialPageRequest == 'akun' &&
@@ -181,6 +185,16 @@ class _AkunScreenState extends State<AkunScreen> {
       }
     } catch (_) {
       if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  /// Jumlah petak lahan asli milik pengguna (bukan data dummy).
+  Future<void> _loadJumlahLahan() async {
+    try {
+      final lahan = await getDaftarLahan();
+      if (mounted) setState(() => _jumlahLahan = lahan.length);
+    } catch (_) {
+      // Gagal memuat biarkan null — panel menampilkan "-".
     }
   }
 
@@ -749,7 +763,9 @@ class _AkunScreenState extends State<AkunScreen> {
               ),
               const SizedBox(width: 8),
               Text(
-                '2 Petak Terdaftar',
+                _jumlahLahan == null
+                    ? '-'
+                    : '$_jumlahLahan Petak Terdaftar',
                 style: AppText.bodySm(
                   context,
                   color: p.title,

@@ -138,6 +138,9 @@ class _DashboardScreenState extends State<DashboardScreen>
     });
     try {
       final profil = await getProfil();
+      // Samakan status tutorial dengan akun yang sedang aktif: akun baru /
+      // install baru memulai tutorial dari awal, akun lama tetap tersimpan.
+      await FeatureTourService.syncAccount(FeatureTourService.dariProfil(profil));
       // Guard wajib identitas: user lama yang belum lengkap dipaksa isi.
       if (!isProfilLengkap(profil)) {
         if (!mounted) return;

@@ -48,6 +48,14 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
       setState(() => _isLoading = false);
 
+      // Samakan status tutorial dengan akun yang masuk: akun yang sudah
+      // pernah melewati tutorial tidak melihatnya lagi, akun lain memakai
+      // status miliknya sendiri.
+      await FeatureTourService.syncAccount(
+        FeatureTourService.dariProfil(hasil.pengguna),
+      );
+      if (!mounted) return;
+
       if (hasil.profilLengkap) {
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(builder: (_) => const DashboardScreen()),
