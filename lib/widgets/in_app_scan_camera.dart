@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -55,6 +56,14 @@ class _InAppScanCameraState extends State<InAppScanCamera>
   FlashMode _flashMode = FlashMode.off;
   final GlobalKey _cameraSurfaceKey = GlobalKey();
 
+  // Kamera hanya boleh punya satu inisialisasi yang berjalan. Saat kembali
+  // dari galeri, event `resumed` dan `_resumeCameraIfNeeded()` bisa memanggil
+  // _initializeCamera() hampir bersamaan — tanpa guard ini dua CameraController
+  // terikat sekaligus dan CameraX melempar "no supported surface combination".
+  bool _starting = false;
+  bool _reinitPending = false;
+  int _initId = 0;
+
   @override
   void initState() {
     super.initState();
@@ -71,9 +80,13 @@ class _InAppScanCameraState extends State<InAppScanCamera>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused) {
-      _disposeCamera();
+      // Batalkan juga inisialisasi yang sedang berjalan supaya controller
+      // baru tidak terikat di latar belakang (menyebabkan konflik surface).
+      _initId++;
+      unawaited(_disposeCamera());
     } else if (state == AppLifecycleState.resumed &&
         _reviewFile == null &&
+        _controller == null &&
         mounted) {
       _initializeCamera();
     }
@@ -81,15 +94,23 @@ class _InAppScanCameraState extends State<InAppScanCamera>
 
   Future<void> _initializeCamera() async {
     if (_busy) return;
-    _disposeCamera();
-    if (mounted) {
+    if (_starting) {
+      // Masih ada inisialisasi berjalan — minta diulang setelah selesai,
+      // jangan pernah membuat controller kedua sebelum yang pertama rilis.
+      _reinitPending = true;
+      return;
+    }
+    _starting = true;
+    final initId = ++_initId;
+    try {
+      // Tunggu controller lama benar-benar dilepas sebelum membuka yang baru.
+      await _disposeCamera();
+      if (!mounted || initId != _initId) return;
       setState(() {
         _initializing = true;
         _errorMessage = null;
       });
-    }
 
-    try {
       final cameras = await availableCameras();
       final backCamera = cameras.where(
         (camera) => camera.lensDirection == CameraLensDirection.back,
@@ -108,7 +129,9 @@ class _InAppScanCameraState extends State<InAppScanCamera>
       final maxZoom = await controller.getMaxZoomLevel();
       await controller.setFlashMode(FlashMode.off);
 
-      if (!mounted) {
+      if (!mounted || initId != _initId) {
+        // Aplikasi berpindah/menutup kamera saat proses berjalan — jangan
+        // biarkan controller baru terikat tanpa yang menangani.
         await controller.dispose();
         return;
       }
@@ -121,17 +144,25 @@ class _InAppScanCameraState extends State<InAppScanCamera>
         _initializing = false;
       });
     } on CameraException catch (error) {
-      if (!mounted) return;
+      if (!mounted || initId != _initId) return;
       setState(() {
         _initializing = false;
         _errorMessage = _cameraErrorMessage(error);
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || initId != _initId) return;
       setState(() {
         _initializing = false;
         _errorMessage = error.toString().replaceFirst('Exception: ', '');
       });
+    } finally {
+      _starting = false;
+      if (_reinitPending) {
+        _reinitPending = false;
+        if (mounted && _controller == null && !_busy) {
+          unawaited(_initializeCamera());
+        }
+      }
     }
   }
 
@@ -142,14 +173,29 @@ class _InAppScanCameraState extends State<InAppScanCamera>
       'CameraAccessDeniedWithoutPrompt' =>
         'Akses kamera sebelumnya ditolak. Aktifkan izin kamera Capsee melalui pengaturan perangkat.',
       'CameraAccessRestricted' => 'Akses kamera dibatasi oleh perangkat ini.',
-      _ => error.description ?? 'Kamera tidak dapat digunakan saat ini.',
+      _ => _deskripsiRamah(error.description),
     };
   }
 
-  void _disposeCamera() {
+  /// Deskripsi error kamera dari Android biasanya berupa log teknis panjang
+  /// (androidx.camera...) yang membingungkan pengguna. Tampilkan pesan
+  /// manusiawi, dan buang detail teknisnya.
+  String _deskripsiRamah(String? deskripsi) {
+    if (deskripsi == null || deskripsi.isEmpty) {
+      return 'Kamera tidak dapat digunakan saat ini.';
+    }
+    final teknis = deskripsi.contains('androidx.') ||
+        deskripsi.contains('CameraException') ||
+        deskripsi.length > 140;
+    return teknis
+        ? 'Kamera tidak dapat digunakan saat ini. Coba lagi atau tutup lalu buka kembali fitur scan.'
+        : deskripsi;
+  }
+
+  Future<void> _disposeCamera() async {
     final controller = _controller;
     _controller = null;
-    controller?.dispose();
+    if (controller != null) await controller.dispose();
   }
 
   Future<void> _takePicture() async {
@@ -315,7 +361,7 @@ class _InAppScanCameraState extends State<InAppScanCamera>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _disposeCamera();
+    unawaited(_disposeCamera());
     super.dispose();
   }
 
