@@ -512,32 +512,17 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
           icon: Icon(Icons.arrow_back, color: p.title),
           onPressed: () => Navigator.maybePop(context),
         ),
-        title: Row(
-          children: [
-            Icon(Icons.eco, color: p.accent, size: 28),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                _isEdit ? 'Edit Data Lahan' : 'Tambah Data Lahan',
-                style: AppText.headline(context),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
+        title: Text(
+          _isEdit ? 'Edit Data Lahan' : 'Tambah Data Lahan',
+          style: AppText.headline(context),
+          overflow: TextOverflow.ellipsis,
         ),
         actions: [
           IconButton(
             icon: Icon(Icons.close, color: p.subtitle),
             onPressed: () => Navigator.maybePop(context),
           ),
-          Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: CircleAvatar(
-              radius: 16,
-              backgroundColor: p.primary,
-              child: Icon(Icons.person, color: p.onPrimary, size: 18),
-            ),
-          ),
+          const SizedBox(width: 8),
         ],
       ),
       body: SingleChildScrollView(
