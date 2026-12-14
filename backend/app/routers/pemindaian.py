@@ -323,7 +323,6 @@ async def buat_pemindaian(
         )
 
         penanganan = []
-        langkah_tindakan = []
         daftar_deskripsi = []
         penyakit = None
 
@@ -339,12 +338,6 @@ async def buat_pemindaian(
             )
             penanganan = rows_to_dicts(cur)
 
-            cur.execute(
-                "SELECT * FROM langkah_tindakan WHERE id_penyakit = %s ORDER BY urutan ASC",
-                (id_penyakit,),
-            )
-            langkah_tindakan = rows_to_dicts(cur)
-
             # Tabel `deskripsi` (dulu `pencegahan`): poin per penyakit.
             cur.execute(
                 "SELECT * FROM deskripsi WHERE id_penyakit = %s ORDER BY urutan ASC",
@@ -356,7 +349,7 @@ async def buat_pemindaian(
             "pemindaian": scan,
             "penyakit": penyakit,
             "penanganan": penanganan,
-            "langkah_tindakan": langkah_tindakan,
+            "langkah_tindakan": [],
             "daftar_deskripsi": daftar_deskripsi,
         }
 
@@ -397,24 +390,17 @@ def ambil_info_penyakit(nama_atau_kelas: str):
         # fallback dari poin penanganan agar klien lama tetap bisa membaca.
         lines = []
         for item in data["daftar_penanganan"]:
-            judul = (item.get("judul") or item.get("nama_produk") or "").strip()
-            isi = (item.get("isi") or item.get("cara_pakai") or "").strip()
-            dosis = (item.get("dosis") or "").strip()
+            judul = (item.get("judul") or "").strip()
+            isi = (item.get("isi") or "").strip()
             if not judul and not isi:
                 continue
-            line = f"- {judul}" if judul else "- "
-            if dosis:
-                line += f" ({dosis})"
-            if isi:
-                line += f": {isi}"
-            lines.append(line)
+            if judul and isi:
+                lines.append(f"{judul}: {isi}")
+            else:
+                lines.append(judul or isi)
         data["penanganan"] = "\n".join(lines)
 
-        cur.execute(
-            "SELECT * FROM langkah_tindakan WHERE id_penyakit = %s ORDER BY urutan ASC",
-            (id_penyakit,),
-        )
-        data["langkah_tindakan"] = rows_to_dicts(cur)
+        data["langkah_tindakan"] = []
 
         # Poin deskripsi/gejala per penyakit (tabel `deskripsi`, dulu `pencegahan`).
         cur.execute(
@@ -465,7 +451,6 @@ def detail_scan(
         id_penyakit = scan.get("id_penyakit")
 
         penanganan = []
-        langkah_tindakan = []
         daftar_deskripsi = []
         penyakit = None
 
@@ -481,12 +466,6 @@ def detail_scan(
             )
             penanganan = rows_to_dicts(cur)
 
-            cur.execute(
-                "SELECT * FROM langkah_tindakan WHERE id_penyakit = %s ORDER BY urutan ASC",
-                (id_penyakit,),
-            )
-            langkah_tindakan = rows_to_dicts(cur)
-
             # Tabel `deskripsi` (dulu `pencegahan`): poin per penyakit.
             cur.execute(
                 "SELECT * FROM deskripsi WHERE id_penyakit = %s ORDER BY urutan ASC",
@@ -498,6 +477,6 @@ def detail_scan(
             "pemindaian": scan,
             "penyakit": penyakit,
             "penanganan": penanganan,
-            "langkah_tindakan": langkah_tindakan,
+            "langkah_tindakan": [],
             "daftar_deskripsi": daftar_deskripsi,
         }

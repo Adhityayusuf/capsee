@@ -127,7 +127,7 @@ def login(data: LoginRequest):
         cur = conn.cursor()
 
         cur.execute(
-            f"SELECT {_PROFIL_COLUMNS}, kata_sandi_hash, google_id FROM pengguna WHERE email = %s",
+            f"SELECT {_PROFIL_COLUMNS}, kata_sandi_hash FROM pengguna WHERE email = %s",
             (data.email,),
         )
         row = cur.fetchone()
@@ -139,7 +139,6 @@ def login(data: LoginRequest):
         # _PROFIL_COLUMNS bisa berubah tanpa merusak login.
         data_pengguna = row_to_dict(cur, row)
         kata_sandi_hash = data_pengguna.pop("kata_sandi_hash", None)
-        data_pengguna.pop("google_id", None)
 
         # Akun Google (kata_sandi_hash NULL) tidak bisa login pakai password.
         if not kata_sandi_hash:

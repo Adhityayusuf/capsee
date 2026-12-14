@@ -27,15 +27,6 @@ FROM penyakit p WHERE p.nama = 'Bercak Daun'
     WHERE x.id_penyakit = p.id AND x.judul = 'Fungisida Mancozeb'
   );
 
--- ── Langkah tindakan ─────────────────────────────────────
-INSERT INTO langkah_tindakan (id_penyakit, urutan, judul, deskripsi)
-SELECT p.id, 1, 'Pangkas Daun', 'Pangkas dan buang daun yang terinfeksi.'
-FROM penyakit p WHERE p.nama = 'Bercak Daun'
-  AND NOT EXISTS (
-    SELECT 1 FROM langkah_tindakan x
-    WHERE x.id_penyakit = p.id AND x.urutan = 1
-  );
-
 -- ── Deskripsi per poin (dulu `pencegahan`) ───────────────
 INSERT INTO deskripsi (id_penyakit, urutan, judul, isi)
 SELECT p.id, 1, 'Jaga Daun Tetap Kering',

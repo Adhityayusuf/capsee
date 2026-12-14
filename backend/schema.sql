@@ -19,7 +19,6 @@ CREATE TABLE IF NOT EXISTS pengguna (
   kecamatan VARCHAR,
   foto_url TEXT,
   kata_sandi_hash TEXT,
-  google_id VARCHAR UNIQUE,
   dibuat_pada TIMESTAMPTZ NOT NULL DEFAULT now(),
   diperbarui_pada TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -71,21 +70,10 @@ CREATE TABLE IF NOT EXISTS pemindaian (
   id_penyakit UUID REFERENCES penyakit(id),
   skor_keyakinan NUMERIC,
   tanggal_scan_ulang_disarankan DATE,
-  dipindai_pada TIMESTAMPTZ NOT NULL DEFAULT now(),
-  tingkat_keparahan_label VARCHAR,
-  tingkat_keparahan_persen NUMERIC,
-  kondisi_klorofil NUMERIC,
-  tingkat_kebasahan_daun NUMERIC
+  dipindai_pada TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 ALTER TABLE pemindaian ADD COLUMN IF NOT EXISTS label_hasil VARCHAR;
-
-CREATE TABLE IF NOT EXISTS parameter_pemindaian (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  id_pemindaian UUID NOT NULL REFERENCES pemindaian(id) ON DELETE CASCADE,
-  label VARCHAR NOT NULL,
-  dibuat_pada TIMESTAMPTZ NOT NULL DEFAULT now()
-);
 
 -- ── Penanganan: satu baris = satu langkah (poin) ─────────
 CREATE TABLE IF NOT EXISTS penanganan (
@@ -96,23 +84,8 @@ CREATE TABLE IF NOT EXISTS penanganan (
     CHECK (jenis IN ('budidaya', 'mekanis', 'hayati', 'organik', 'kimia')),
   judul VARCHAR(150),
   isi TEXT,
-  -- Kolom lama (opsional, dipertahankan untuk kompatibilitas)
-  nama_produk VARCHAR(150),
-  dosis VARCHAR(150),
-  cara_pakai TEXT,
   dibuat_pada TIMESTAMPTZ NOT NULL DEFAULT now(),
-  direkomendasikan BOOLEAN NOT NULL DEFAULT false,
-  waktu_aplikasi VARCHAR(100),
-  frekuensi VARCHAR(100)
-);
-
-CREATE TABLE IF NOT EXISTS langkah_tindakan (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  id_penyakit UUID NOT NULL REFERENCES penyakit(id) ON DELETE CASCADE,
-  urutan SMALLINT NOT NULL DEFAULT 1,
-  judul VARCHAR NOT NULL,
-  deskripsi TEXT,
-  dibuat_pada TIMESTAMPTZ NOT NULL DEFAULT now()
+  direkomendasikan BOOLEAN NOT NULL DEFAULT false
 );
 
 -- ── Deskripsi per poin (dulu tabel `pencegahan`) ──────────
@@ -136,7 +109,6 @@ CREATE TABLE IF NOT EXISTS jadwal_penyiraman (
   tanggal_jadwal DATE NOT NULL,
   status VARCHAR NOT NULL DEFAULT 'pending'
     CHECK (status IN ('pending', 'selesai', 'dilewati_hujan')),
-  catatan_cuaca VARCHAR,
   selesai_pada TIMESTAMPTZ,
   dibuat_pada TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -145,7 +117,6 @@ CREATE TABLE IF NOT EXISTS jadwal_pemupukan (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   id_lahan UUID NOT NULL REFERENCES lahan(id) ON DELETE CASCADE,
   tanggal_jadwal DATE NOT NULL,
-  jenis_pupuk VARCHAR,
   status VARCHAR NOT NULL DEFAULT 'pending'
     CHECK (status IN ('pending', 'selesai')),
   selesai_pada TIMESTAMPTZ,
@@ -174,8 +145,7 @@ CREATE TABLE IF NOT EXISTS log_aktivitas (
     CHECK (jenis_aktivitas IN ('scan', 'siram', 'pupuk', 'peringatan', 'kegiatan_lain')),
   id_referensi UUID,
   deskripsi TEXT NOT NULL,
-  terjadi_pada TIMESTAMPTZ NOT NULL DEFAULT now(),
-  detail_tambahan JSONB
+  terjadi_pada TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE TABLE IF NOT EXISTS notifikasi (
