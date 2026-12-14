@@ -105,15 +105,16 @@ Endpoint terkait: `PATCH /lahan/{id}/jadwal-penyiraman/{id_jadwal}/selesai`,
 
 | Fitur | Deskripsi | Status |
 | --- | --- | --- |
-| Ringkasan diagnosis | Ringkasan hasil diagnosis | Dummy |
-| Tingkat keparahan | Tingkat keparahan penyakit | Dummy |
-| Akurasi model | Akurasi model AI | Dummy |
-| Penanganan segera | Langkah penanganan awal | Dummy |
-| Rekomendasi organik | Saran penanganan organik | Dummy |
-| Fungisida kimia | Saran fungisida kimia | Dummy |
-| Agen hayati | Saran agen hayati | Dummy |
-| Dosis dan waktu | Dosis serta waktu aplikasi | Dummy |
-| Tips pencegahan | Pencegahan jangka panjang | Dummy |
+| Ringkasan diagnosis | Ringkasan hasil diagnosis | UI + Backend |
+| Tingkat keparahan | Tingkat keparahan penyakit | UI + Backend |
+| Akurasi model | Akurasi model AI | UI + Backend |
+| Ciri-ciri gejala | Poin gejala dari tabel `deskripsi` | UI + Backend |
+| Rekomendasi penanganan | Poin per langkah dari tabel `penanganan` (dikelompokkan per jenis: budidaya, mekanis, hayati, organik, kimia) | UI + Backend |
+| Langkah tindakan | Langkah tindakan dari tabel `langkah_tindakan` | UI + Backend |
+| Dosis dan waktu | Dosis serta waktu aplikasi (kolom legacy) | UI + Backend |
+
+Endpoint terkait: `GET /api/pemindaian/penyakit/{nama_atau_kelas}`,
+`GET /api/pemindaian/{id_scan}`.
 
 ## 9. Notifikasi
 

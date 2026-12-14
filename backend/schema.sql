@@ -30,11 +30,13 @@ CREATE TABLE IF NOT EXISTS penyakit (
   nama VARCHAR NOT NULL,
   deskripsi TEXT,
   dibuat_pada TIMESTAMPTZ NOT NULL DEFAULT now(),
-  nama_latin VARCHAR
+  nama_latin VARCHAR,
+  kelas VARCHAR
 );
 
-ALTER TABLE penyakit ADD COLUMN IF NOT EXISTS kelas VARCHAR;
-ALTER TABLE penyakit ADD COLUMN IF NOT EXISTS penanganan TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS penyakit_kelas_key ON penyakit (kelas);
+-- Kolom lama `penyakit.penanganan` sudah dihapus; isinya pindah ke tabel penanganan.
+ALTER TABLE penyakit DROP COLUMN IF EXISTS penanganan;
 
 -- ── Lahan ────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS lahan (
@@ -85,17 +87,23 @@ CREATE TABLE IF NOT EXISTS parameter_pemindaian (
   dibuat_pada TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- ── Penanganan: satu baris = satu langkah (poin) ─────────
 CREATE TABLE IF NOT EXISTS penanganan (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   id_penyakit UUID NOT NULL REFERENCES penyakit(id) ON DELETE CASCADE,
-  nama_produk VARCHAR NOT NULL,
-  jenis VARCHAR NOT NULL CHECK (jenis IN ('kimia', 'organik', 'hayati')),
-  dosis VARCHAR,
+  urutan SMALLINT NOT NULL DEFAULT 1,
+  jenis VARCHAR NOT NULL
+    CHECK (jenis IN ('budidaya', 'mekanis', 'hayati', 'organik', 'kimia')),
+  judul VARCHAR(150),
+  isi TEXT,
+  -- Kolom lama (opsional, dipertahankan untuk kompatibilitas)
+  nama_produk VARCHAR(150),
+  dosis VARCHAR(150),
   cara_pakai TEXT,
   dibuat_pada TIMESTAMPTZ NOT NULL DEFAULT now(),
   direkomendasikan BOOLEAN NOT NULL DEFAULT false,
-  waktu_aplikasi VARCHAR,
-  frekuensi VARCHAR
+  waktu_aplikasi VARCHAR(100),
+  frekuensi VARCHAR(100)
 );
 
 CREATE TABLE IF NOT EXISTS langkah_tindakan (
@@ -107,13 +115,19 @@ CREATE TABLE IF NOT EXISTS langkah_tindakan (
   dibuat_pada TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE TABLE IF NOT EXISTS pencegahan (
+-- ── Deskripsi per poin (dulu tabel `pencegahan`) ──────────
+CREATE TABLE IF NOT EXISTS deskripsi (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   id_penyakit UUID NOT NULL REFERENCES penyakit(id) ON DELETE CASCADE,
-  judul VARCHAR NOT NULL,
-  deskripsi TEXT,
+  judul VARCHAR(150),
+  isi TEXT,
+  urutan SMALLINT NOT NULL DEFAULT 1,
   dibuat_pada TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE INDEX IF NOT EXISTS idx_deskripsi_id_penyakit ON deskripsi (id_penyakit);
+-- Tabel lama `pencegahan` sudah diganti `deskripsi`. Jika masih ada di DB,
+-- jalankan skrip migrasi (rename + salin kolom) sebelum menghapusnya.
 
 -- ── Jadwal & aktivitas ───────────────────────────────────
 CREATE TABLE IF NOT EXISTS jadwal_penyiraman (
