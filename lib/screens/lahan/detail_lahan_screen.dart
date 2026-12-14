@@ -37,12 +37,17 @@ class LandDetailScreen extends StatefulWidget {
   final VoidCallback? onBack;
   final Future<void> Function()? onScanSaved;
 
+  /// Dipanggil saat ikon profil di AppBar ditekan — berpindah ke
+  /// halaman Akun pada dashboard.
+  final VoidCallback? onBukaAkun;
+
   const LandDetailScreen({
     super.key,
     required this.land,
     this.initialTab = 2,
     this.onBack,
     this.onScanSaved,
+    this.onBukaAkun,
   });
 
   @override
@@ -79,6 +84,9 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
   Map<String, dynamic>? _scanResult;
   Map<String, String>? _scanKeterangan;
 
+  // Foto profil pengguna untuk ikon di AppBar (kosong = pakai ikon dummy).
+  String _fotoProfilUrl = '';
+
   // ── State cuaca ──
   Map<String, dynamic>? _cuaca; // prakiraan[0]
   bool _cuacaLoading = true;
@@ -95,8 +103,23 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
     _tabIndex = widget.initialTab.clamp(0, 2).toInt();
     _cameraOpen = _tabIndex == 0;
     _loadCuaca();
+    _muatFotoProfil();
     if (_tabIndex == 2) _loadRiwayat(showLoading: true);
     _scheduleDetailTour();
+  }
+
+  /// Muat foto profil pengguna untuk ikon di pojok kanan atas. Gagal muat
+  /// tidak masalah — ikon dummy tetap dipakai.
+  Future<void> _muatFotoProfil() async {
+    try {
+      final profil = await getProfil();
+      if (!mounted) return;
+      setState(() {
+        _fotoProfilUrl = (profil['foto_url'] ?? '').toString().trim();
+      });
+    } catch (_) {
+      // Biarkan ikon dummy jika profil tidak bisa dimuat.
+    }
   }
 
   void _scheduleDetailTour() {
@@ -1420,17 +1443,30 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
         Padding(
           padding: const EdgeInsets.only(right: 16, left: 4),
           child: GestureDetector(
-            onTap: () {
-              // TODO: buka profil pengguna
-            },
-            child: Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: p.primary,
-                shape: BoxShape.circle,
+            onTap: widget.onBukaAkun,
+            child: Tooltip(
+              message: 'Buka halaman akun',
+              child: Container(
+                width: 34,
+                height: 34,
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: p.primary,
+                  shape: BoxShape.circle,
+                ),
+                child: _fotoProfilUrl.isNotEmpty
+                    ? Image.network(
+                        _fotoProfilUrl,
+                        fit: BoxFit.cover,
+                        // Kalau URL foto gagal dimuat, kembali ke ikon dummy.
+                        errorBuilder: (_, _, _) => Icon(
+                          Icons.person_rounded,
+                          size: 18,
+                          color: p.onPrimary,
+                        ),
+                      )
+                    : Icon(Icons.person_rounded, size: 18, color: p.onPrimary),
               ),
-              child: Icon(Icons.person_rounded, size: 18, color: p.onPrimary),
             ),
           ),
         ),
