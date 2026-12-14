@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -22,7 +23,7 @@ import 'treatment_recommendation_screen.dart';
 /// - Daftar deteksi berdasarkan kelas sehat atau penyakit.
 /// - Deskripsi penyakit dari database & tombol rekomendasi penanganan.
 /// - Jumlah deteksi per kelas.
-class YoloScanResultView extends StatelessWidget {
+class YoloScanResultView extends StatefulWidget {
   final String screenTitle;
   final String plantPartLabel;
   final String diagnosisPlantName;
@@ -49,51 +50,132 @@ class YoloScanResultView extends StatelessWidget {
     required this.onSimpan,
   });
 
-  double get _origWidth => imageWidth ?? result.imageWidth;
-  double get _origHeight => imageHeight ?? result.imageHeight;
+  @override
+  State<YoloScanResultView> createState() => _YoloScanResultViewState();
+}
+
+class _YoloScanResultViewState extends State<YoloScanResultView> {
+  bool _isSaving = false;
+  bool _isSaved = false;
+  bool _allowPop = false;
+
+  double get _origWidth => widget.imageWidth ?? widget.result.imageWidth;
+  double get _origHeight => widget.imageHeight ?? widget.result.imageHeight;
+
+  Future<bool> _simpan() async {
+    if (_isSaved) {
+      await showInfoPopup(context, 'Data hasil scan ini sudah tersimpan.');
+      return true;
+    }
+    if (_isSaving) return false;
+
+    setState(() => _isSaving = true);
+    try {
+      final saved = await widget.onSimpan();
+      if (!mounted || !saved) return false;
+      setState(() => _isSaved = true);
+      await showSuccessPopup(context, 'Hasil scan disimpan ke riwayat.');
+      return true;
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  Future<void> _keluar({VoidCallback? setelahKeluar}) async {
+    if (_isSaving) return;
+    if (_isSaved) {
+      _allowPop = true;
+      Navigator.of(context).pop();
+      setelahKeluar?.call();
+      return;
+    }
+
+    final pilihan = await showDialog<_PilihanKeluarScan>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Simpan hasil scan?'),
+        content: const Text(
+          'Hasil scan belum tersimpan. Simpan ke riwayat sebelum keluar?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () =>
+                Navigator.pop(dialogContext, _PilihanKeluarScan.batal),
+            child: const Text('Batal'),
+          ),
+          TextButton(
+            onPressed: () =>
+                Navigator.pop(dialogContext, _PilihanKeluarScan.buang),
+            child: const Text('Jangan Simpan'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.pop(dialogContext, _PilihanKeluarScan.simpan),
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
+
+    if (!mounted || pilihan == null || pilihan == _PilihanKeluarScan.batal) {
+      return;
+    }
+    if (pilihan == _PilihanKeluarScan.simpan && !await _simpan()) return;
+    if (!mounted) return;
+
+    _allowPop = true;
+    Navigator.of(context).pop();
+    setelahKeluar?.call();
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Scaffold(
-      backgroundColor: p.background,
-      appBar: AppBar(
-        backgroundColor: p.surface,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back_rounded, color: p.title),
-          onPressed: () => Navigator.maybePop(context),
+    return PopScope(
+      canPop: _isSaved || _allowPop,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_keluar());
+      },
+      child: Scaffold(
+        backgroundColor: p.background,
+        appBar: AppBar(
+          backgroundColor: p.surface,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          leading: IconButton(
+            icon: Icon(Icons.arrow_back_rounded, color: p.title),
+            onPressed: _keluar,
+          ),
+          title: Text(widget.screenTitle, style: AppText.headline(context)),
         ),
-        title: Text(screenTitle, style: AppText.headline(context)),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpace.page,
-          AppSpace.gapMd,
-          AppSpace.page,
-          32,
-        ),
-        children: [
-          _buildImageWithBoxes(context, p),
-          const SizedBox(height: AppSpace.gapMd),
-          _buildSummaryCard(context, p),
-          if (result.isEmpty) ...[
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpace.page,
+            AppSpace.gapMd,
+            AppSpace.page,
+            32,
+          ),
+          children: [
+            _buildImageWithBoxes(context, p),
             const SizedBox(height: AppSpace.gapMd),
-            _buildNoDetectionCard(context, p),
-          ] else ...[
-            const SizedBox(height: AppSpace.gapMd),
-            _buildDetectionList(context, p),
-            if (!result.isHealthy) ...[
+            _buildSummaryCard(context, p),
+            if (widget.result.isEmpty) ...[
               const SizedBox(height: AppSpace.gapMd),
-              _buildTreatmentCard(context, p),
+              _buildNoDetectionCard(context, p),
+            ] else ...[
+              const SizedBox(height: AppSpace.gapMd),
+              _buildDetectionList(context, p),
+              if (!widget.result.isHealthy) ...[
+                const SizedBox(height: AppSpace.gapMd),
+                _buildTreatmentCard(context, p),
+              ],
+              const SizedBox(height: AppSpace.gapMd),
+              _buildCountByClassCard(context, p),
             ],
-            const SizedBox(height: AppSpace.gapMd),
-            _buildCountByClassCard(context, p),
+            const SizedBox(height: AppSpace.gapLg),
+            _buildActions(context, p),
           ],
-          const SizedBox(height: AppSpace.gapLg),
-          _buildActions(context, p),
-        ],
+        ),
       ),
     );
   }
@@ -114,11 +196,11 @@ class YoloScanResultView extends StatelessWidget {
               return Stack(
                 fit: StackFit.expand,
                 children: [
-                  Image.memory(imageBytes, fit: BoxFit.contain),
-                  if (result.detections.isNotEmpty)
+                  Image.memory(widget.imageBytes, fit: BoxFit.contain),
+                  if (widget.result.detections.isNotEmpty)
                     CustomPaint(
                       painter: _YoloBoundingBoxPainter(
-                        detections: result.detections,
+                        detections: widget.result.detections,
                         origWidth: _origWidth,
                         origHeight: _origHeight,
                         displayWidth: displayW,
@@ -129,10 +211,10 @@ class YoloScanResultView extends StatelessWidget {
                     top: 10,
                     left: 10,
                     child: StatusBadge(
-                      label: result.isEmpty
+                      label: widget.result.isEmpty
                           ? 'Tidak Terdeteksi'
-                          : '${result.detections.length} Deteksi',
-                      kind: result.isEmpty
+                          : '${widget.result.detections.length} Deteksi',
+                      kind: widget.result.isEmpty
                           ? BadgeKind.warning
                           : BadgeKind.success,
                     ),
@@ -149,7 +231,7 @@ class YoloScanResultView extends StatelessWidget {
   // ── Ringkasan hasil ───────────────────────────────────────────────────────
 
   Widget _buildSummaryCard(BuildContext context, AppPalette p) {
-    final totalDetections = result.detections.length;
+    final totalDetections = widget.result.detections.length;
 
     return CapseeCard(
       child: Column(
@@ -158,10 +240,10 @@ class YoloScanResultView extends StatelessWidget {
           Row(
             children: [
               Icon(
-                result.isEmpty
+                widget.result.isEmpty
                     ? Icons.search_off_rounded
                     : Icons.document_scanner_rounded,
-                color: result.isEmpty ? p.error : p.accent,
+                color: widget.result.isEmpty ? p.error : p.accent,
                 size: 22,
               ),
               const SizedBox(width: 8),
@@ -230,9 +312,9 @@ class YoloScanResultView extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'Belum ditemukan objek $plantPartLabel yang dapat dikenali. '
+              'Belum ditemukan objek ${widget.plantPartLabel} yang dapat dikenali. '
               'Silakan ambil gambar ulang dengan fokus yang lebih jelas '
-              'pada $plantPartLabel.',
+              'pada ${widget.plantPartLabel}.',
               style: AppText.body(context, color: p.error),
             ),
           ),
@@ -251,11 +333,11 @@ class YoloScanResultView extends StatelessWidget {
           SectionHeader(
             icon: Icons.list_alt_rounded,
             title: 'Daftar Deteksi',
-            subtitle: '${result.detections.length} objek terdeteksi',
+            subtitle: '${widget.result.detections.length} objek terdeteksi',
           ),
           const SizedBox(height: AppSpace.gapMd),
-          for (int i = 0; i < result.detections.length; i++)
-            _detectionItem(context, p, i + 1, result.detections[i]),
+          for (int i = 0; i < widget.result.detections.length; i++)
+            _detectionItem(context, p, i + 1, widget.result.detections[i]),
         ],
       ),
     );
@@ -316,7 +398,7 @@ class YoloScanResultView extends StatelessWidget {
   // ── Jumlah per kelas ──────────────────────────────────────────────────────
 
   Widget _buildCountByClassCard(BuildContext context, AppPalette p) {
-    final counts = result.countByClass;
+    final counts = widget.result.countByClass;
     return CapseeCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -362,7 +444,7 @@ class YoloScanResultView extends StatelessWidget {
   // ── Deskripsi Penyakit & Tombol Rekomendasi Penanganan (dari Database) ───
 
   Widget _buildTreatmentCard(BuildContext context, AppPalette p) {
-    final diseaseClasses = result.detections
+    final diseaseClasses = widget.result.detections
         .map((d) => d.className)
         .where((name) => !name.toLowerCase().contains('healthy'))
         .toSet()
@@ -471,8 +553,8 @@ class YoloScanResultView extends StatelessWidget {
                           foregroundColor: p.onPrimary,
                         ),
                         onPressed: () {
-                          final topConf = result.detections.isNotEmpty
-                              ? (result.detections
+                          final topConf = widget.result.detections.isNotEmpty
+                              ? (widget.result.detections
                                             .map((d) => d.confidence)
                                             .reduce(math.max) *
                                         100)
@@ -484,7 +566,7 @@ class YoloScanResultView extends StatelessWidget {
                                 diagnosis: DiagnosisSummary(
                                   diagnosisId:
                                       '#CPS-${DateTime.now().millisecondsSinceEpoch % 10000}',
-                                  plantName: diagnosisPlantName,
+                                  plantName: widget.diagnosisPlantName,
                                   statusLabel: 'Penyakit Terdeteksi',
                                   diseaseName: nama,
                                   latinName: namaLatin,
@@ -525,16 +607,26 @@ class YoloScanResultView extends StatelessWidget {
   Widget _buildActions(BuildContext context, AppPalette p) {
     return Column(
       children: [
-        _SaveScanButton(onSimpan: onSimpan),
+        SizedBox(
+          width: double.infinity,
+          height: 50,
+          child: FilledButton(
+            onPressed: _isSaving ? null : _simpan,
+            child: _isSaving
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Text(_isSaved ? 'Sudah Disimpan' : 'Simpan ke Riwayat'),
+          ),
+        ),
         const SizedBox(height: 10),
         SizedBox(
           width: double.infinity,
           height: 50,
           child: OutlinedButton.icon(
-            onPressed: () {
-              Navigator.maybePop(context);
-              onScanUlang();
-            },
+            onPressed: () => _keluar(setelahKeluar: widget.onScanUlang),
             label: const Text('Scan Ulang'),
           ),
         ),
@@ -543,7 +635,7 @@ class YoloScanResultView extends StatelessWidget {
           width: double.infinity,
           height: 50,
           child: OutlinedButton.icon(
-            onPressed: () => Navigator.maybePop(context),
+            onPressed: _keluar,
 
             label: const Text('Kembali ke Lahan'),
           ),
@@ -553,62 +645,7 @@ class YoloScanResultView extends StatelessWidget {
   }
 }
 
-class _SaveScanButton extends StatefulWidget {
-  final Future<bool> Function() onSimpan;
-
-  const _SaveScanButton({required this.onSimpan});
-
-  @override
-  State<_SaveScanButton> createState() => _SaveScanButtonState();
-}
-
-class _SaveScanButtonState extends State<_SaveScanButton> {
-  bool _isSaving = false;
-  bool _isSaved = false;
-
-  Future<void> _simpan() async {
-    if (_isSaved) {
-      await showInfoPopup(context, 'Data hasil scan ini sudah tersimpan.');
-      return;
-    }
-    if (_isSaving) return;
-
-    setState(() => _isSaving = true);
-    try {
-      final saved = await widget.onSimpan();
-      if (!mounted || !saved) return;
-      setState(() => _isSaved = true);
-      await showSuccessPopup(context, 'Hasil scan disimpan ke riwayat.');
-    } finally {
-      if (mounted) setState(() => _isSaving = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      height: 50,
-      child: FilledButton(
-        onPressed: _isSaving ? null : _simpan,
-        child: _isSaving
-            ? Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(_isSaved ? 'Sudah Disimpan' : 'Simpan ke Riwayat'),
-                ],
-              )
-            : Text(_isSaved ? 'Sudah Disimpan' : 'Simpan ke Riwayat'),
-      ),
-    );
-  }
-}
+enum _PilihanKeluarScan { batal, buang, simpan }
 
 // ────────────────────────────────────────────────────────────────────────────
 // Painter bounding box
