@@ -1255,7 +1255,7 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 4),
                 child: Text(
-                  '• ${(item['nama_produk'] ?? 'Penanganan').toString()}',
+                  '• ${(item['judul'] ?? item['nama_produk'] ?? 'Penanganan').toString()}',
                   style: AppText.bodySm(context),
                 ),
               ),
