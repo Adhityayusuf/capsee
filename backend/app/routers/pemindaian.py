@@ -24,10 +24,10 @@ _HEALTHY_LABELS = {"Healthy Leaf", "Healthy Fruit"}
 _CLASS_TO_DISEASE_NAME: dict[str, str] = {
     "Bacterial Spot":       "Bercak Bakteri",
     "Cercospora":           "Bercak Mata Kodok",
-    "Leaf Curl":            "Keriting Daun",
+    "Leaf Curl":            "Keriting Daun (Virus Kuning)",
     "Nutrition Deficiency": "Kekurangan Nutrisi",
     "White Spot":           "Bercak Putih (Embun Tepung)",
-    "Anthracnose":          "Antraknosa",
+    "Anthracnose":          "Antraknosa (Patek)",
     "Fruit Fly":            "Lalat Buah",
     "Fruit Rot":             "Busuk Buah",
 }
@@ -324,7 +324,7 @@ async def buat_pemindaian(
 
         penanganan = []
         langkah_tindakan = []
-        pencegahan = []
+        daftar_deskripsi = []
         penyakit = None
 
         if status_hasil == "tidak_sehat" and id_penyakit:
@@ -334,7 +334,7 @@ async def buat_pemindaian(
                 penyakit = row_to_dict(cur, row_penyakit)
 
             cur.execute(
-                "SELECT * FROM penanganan WHERE id_penyakit = %s",
+                "SELECT * FROM penanganan WHERE id_penyakit = %s ORDER BY urutan ASC",
                 (id_penyakit,),
             )
             penanganan = rows_to_dicts(cur)
@@ -345,18 +345,19 @@ async def buat_pemindaian(
             )
             langkah_tindakan = rows_to_dicts(cur)
 
+            # Tabel `deskripsi` (dulu `pencegahan`): poin per penyakit.
             cur.execute(
-                "SELECT * FROM pencegahan WHERE id_penyakit = %s",
+                "SELECT * FROM deskripsi WHERE id_penyakit = %s ORDER BY urutan ASC",
                 (id_penyakit,),
             )
-            pencegahan = rows_to_dicts(cur)
+            daftar_deskripsi = rows_to_dicts(cur)
 
         return {
             "pemindaian": scan,
             "penyakit": penyakit,
             "penanganan": penanganan,
             "langkah_tindakan": langkah_tindakan,
-            "pencegahan": pencegahan,
+            "daftar_deskripsi": daftar_deskripsi,
         }
 
 
@@ -385,24 +386,29 @@ def ambil_info_penyakit(nama_atau_kelas: str):
 
         data = row_to_dict(cur, row)
 
-        # Ambil penanganan terkait dari tabel penanganan jika ada
-        cur.execute("SELECT * FROM penanganan WHERE id_penyakit = %s", (id_penyakit,))
+        # Poin penanganan per langkah (tabel `penanganan`, urut per poin).
+        cur.execute(
+            "SELECT * FROM penanganan WHERE id_penyakit = %s ORDER BY urutan ASC",
+            (id_penyakit,),
+        )
         data["daftar_penanganan"] = rows_to_dicts(cur)
 
-        # Jika penanganan di tabel penyakit belum terisi tapi ada di tabel penanganan, rangkai jadi teks
-        if not data.get("penanganan") and data["daftar_penanganan"]:
-            lines = []
-            for item in data["daftar_penanganan"]:
-                prod = item.get("nama_produk", "")
-                dosis = item.get("dosis", "")
-                cara = item.get("cara_pakai", "")
-                line = f"- {prod}"
-                if dosis:
-                    line += f" ({dosis})"
-                if cara:
-                    line += f": {cara}"
-                lines.append(line)
-            data["penanganan"] = "\n".join(lines)
+        # Kolom lama `penyakit.penanganan` sudah dihapus; rangkai teks
+        # fallback dari poin penanganan agar klien lama tetap bisa membaca.
+        lines = []
+        for item in data["daftar_penanganan"]:
+            judul = (item.get("judul") or item.get("nama_produk") or "").strip()
+            isi = (item.get("isi") or item.get("cara_pakai") or "").strip()
+            dosis = (item.get("dosis") or "").strip()
+            if not judul and not isi:
+                continue
+            line = f"- {judul}" if judul else "- "
+            if dosis:
+                line += f" ({dosis})"
+            if isi:
+                line += f": {isi}"
+            lines.append(line)
+        data["penanganan"] = "\n".join(lines)
 
         cur.execute(
             "SELECT * FROM langkah_tindakan WHERE id_penyakit = %s ORDER BY urutan ASC",
@@ -410,8 +416,12 @@ def ambil_info_penyakit(nama_atau_kelas: str):
         )
         data["langkah_tindakan"] = rows_to_dicts(cur)
 
-        cur.execute("SELECT * FROM pencegahan WHERE id_penyakit = %s", (id_penyakit,))
-        data["pencegahan"] = rows_to_dicts(cur)
+        # Poin deskripsi/gejala per penyakit (tabel `deskripsi`, dulu `pencegahan`).
+        cur.execute(
+            "SELECT * FROM deskripsi WHERE id_penyakit = %s ORDER BY urutan ASC",
+            (id_penyakit,),
+        )
+        data["daftar_deskripsi"] = rows_to_dicts(cur)
 
         return data
 
@@ -433,8 +443,8 @@ def detail_scan(
     id_scan: str,
     id_pengguna: str = Depends(verifikasi_token),
 ):
-    """Ambil detail satu hasil scan beserta data penyakit, penanganan,
-    langkah tindakan, dan pencegahan (jika tidak sehat)."""
+    """Ambil detail satu hasil scan beserta data penyakit, poin penanganan,
+    langkah tindakan, dan poin deskripsi/gejala (jika tidak sehat)."""
     with get_db_connection() as conn:
         cur = conn.cursor()
 
@@ -456,7 +466,7 @@ def detail_scan(
 
         penanganan = []
         langkah_tindakan = []
-        pencegahan = []
+        daftar_deskripsi = []
         penyakit = None
 
         if id_penyakit:
@@ -466,7 +476,7 @@ def detail_scan(
                 penyakit = row_to_dict(cur, row_penyakit)
 
             cur.execute(
-                "SELECT * FROM penanganan WHERE id_penyakit = %s",
+                "SELECT * FROM penanganan WHERE id_penyakit = %s ORDER BY urutan ASC",
                 (id_penyakit,),
             )
             penanganan = rows_to_dicts(cur)
@@ -477,16 +487,17 @@ def detail_scan(
             )
             langkah_tindakan = rows_to_dicts(cur)
 
+            # Tabel `deskripsi` (dulu `pencegahan`): poin per penyakit.
             cur.execute(
-                "SELECT * FROM pencegahan WHERE id_penyakit = %s",
+                "SELECT * FROM deskripsi WHERE id_penyakit = %s ORDER BY urutan ASC",
                 (id_penyakit,),
             )
-            pencegahan = rows_to_dicts(cur)
+            daftar_deskripsi = rows_to_dicts(cur)
 
         return {
             "pemindaian": scan,
             "penyakit": penyakit,
             "penanganan": penanganan,
             "langkah_tindakan": langkah_tindakan,
-            "pencegahan": pencegahan,
+            "daftar_deskripsi": daftar_deskripsi,
         }

@@ -6,6 +6,7 @@ import 'package:showcaseview/showcaseview.dart';
 import '../../core/dashboard_style.dart';
 import '../../core/app_text.dart';
 import '../../core/app_theme.dart';
+import '../../core/date_time_utils.dart';
 import 'scan_detail_screen.dart';
 import '../../widgets/dashboard_header.dart';
 import '../../widgets/feature_tour.dart';
@@ -483,8 +484,5 @@ class _RiwayatScanScreenState extends State<RiwayatScanScreen> {
     );
   }
 
-  String _format(DateTime d) {
-    String two(int n) => n.toString().padLeft(2, '0');
-    return '${two(d.day)}/${two(d.month)}/${d.year} • ${two(d.hour)}:${two(d.minute)} WIB';
-  }
+  String _format(DateTime d) => formatLocalDateTime(d);
 }

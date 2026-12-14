@@ -517,6 +517,9 @@ class YoloScanResultView extends StatelessWidget {
                                 ),
                                 treatmentText: penanganan,
                                 descriptionText: deskripsi,
+                                treatments: info.treatments,
+                                descriptionPoints: info.descriptionPoints,
+                                actionSteps: info.actionSteps,
                               ),
                             ),
                           );

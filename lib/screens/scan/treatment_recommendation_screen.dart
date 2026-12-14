@@ -1,23 +1,45 @@
 import 'package:flutter/material.dart';
 
-import '../../core/app_colors.dart';
-import '../../core/app_text.dart';
 import '../../core/app_theme.dart';
+import '../../core/app_text.dart';
 import '../../core/dashboard_style.dart';
 import '../../models/treatment_recommendation.dart';
 import '../../widgets/dashboard_header.dart';
 import '../../widgets/ui_kit.dart';
 
+/// Halaman rekomendasi penanganan.
+///
+/// Semua isi halaman ini diambil dari database (tabel `penanganan`,
+/// `deskripsi`, dan `langkah_tindakan`) lewat parameter constructor —
+/// tidak ada lagi data dummy di dalam file ini.
 class TreatmentRecommendationScreen extends StatefulWidget {
-  final DiagnosisSummary diagnosis;
+  /// Ringkasan diagnosis. Opsional; bagian kartu diagnosa tidak ditampilkan
+  /// jika null.
+  final DiagnosisSummary? diagnosis;
+
+  /// Fallback teks penanganan bila daftar poin kosong.
   final String? treatmentText;
+
+  /// Fallback deskripsi/gejala bila daftar poin kosong.
   final String? descriptionText;
+
+  /// Poin penanganan dari tabel `penanganan` (per langkah).
+  final List<TreatmentPoint> treatments;
+
+  /// Poin deskripsi/gejala dari tabel `deskripsi`.
+  final List<DescriptionPoint> descriptionPoints;
+
+  /// Langkah tindakan dari tabel `langkah_tindakan`.
+  final List<ActionStep> actionSteps;
 
   const TreatmentRecommendationScreen({
     super.key,
-    this.diagnosis = sampleDiagnosisSummary,
+    this.diagnosis,
     this.treatmentText,
     this.descriptionText,
+    this.treatments = const [],
+    this.descriptionPoints = const [],
+    this.actionSteps = const [],
   });
 
   @override
@@ -27,24 +49,30 @@ class TreatmentRecommendationScreen extends StatefulWidget {
 
 class _TreatmentRecommendationScreenState
     extends State<TreatmentRecommendationScreen> {
-  int _selectedOption = 0; // index ke sampleTreatmentOptions
+  int _selectedJenis = 0;
 
-  void _showTodo(String message) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+  /// Kelas `jenis` yang benar-benar ada pada data, sesuai urutan tampilan.
+  List<String> get _jenisTabs {
+    final present = widget.treatments.map((t) => t.jenis).toSet();
+    return [
+      for (final j in treatmentJenisOrder)
+        if (present.contains(j)) j,
+    ];
   }
 
-  BadgeKind _badgeKindFor(TreatmentOption option) {
-    if (option.badgeColor == AppColors.warningSoft) return BadgeKind.warning;
-    if (option.badgeColor == AppColors.infoSoft) return BadgeKind.info;
-    return BadgeKind.success;
+  List<TreatmentPoint> _pointsFor(String jenis) {
+    final list = widget.treatments.where((t) => t.jenis == jenis).toList()
+      ..sort((a, b) => a.urutan.compareTo(b.urutan));
+    return list;
   }
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final option = sampleTreatmentOptions[_selectedOption];
+    final tabs = _jenisTabs;
+    final selected = tabs.isEmpty
+        ? 0
+        : _selectedJenis.clamp(0, tabs.length - 1).toInt();
 
     return Scaffold(
       backgroundColor: dashboardBackgroundColor(context),
@@ -61,71 +89,72 @@ class _TreatmentRecommendationScreenState
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 480),
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Row(
-                      children: [
-                        Icon(Icons.qr_code_2_rounded, size: 14, color: p.icon),
-                        const SizedBox(width: 6),
-                        Text(
-                          'ID Diagnosa ${widget.diagnosis.diagnosisId}',
-                          style: AppText.caption(
-                            context,
-                          ).copyWith(fontWeight: FontWeight.w600),
-                        ),
-                      ],
-                    ),
-                  ),
-                  _buildDiagnosisCard(),
-                  const SizedBox(height: AppSpace.gapMd),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _buildMetricCard(
-                          icon: Icons.warning_amber_rounded,
-                          iconColor: AppColors.warning,
-                          iconBg: AppColors.warningSoft,
-                          label: 'Tingkat Keparahan',
-                          value: widget.diagnosis.severityLabel,
-                          progress: widget.diagnosis.severityProgress,
-                          progressColor: AppColors.warning,
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (widget.treatmentText != null &&
-                      widget.treatmentText!.trim().isNotEmpty) ...[
-                    const SizedBox(height: 22),
-                    _buildDatabaseTreatmentSection(p),
-                  ],
-                  const SizedBox(height: 22),
-                  _buildImmediateActionSection(),
-                  const SizedBox(height: 22),
-                  _buildTreatmentOptionSection(option),
-                  const SizedBox(height: 22),
-                  _buildPreventionSection(),
-                  const SizedBox(height: 22),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 52,
-                    child: ElevatedButton.icon(
-                      onPressed: () =>
-                          _showTodo('Rekomendasi disimpan ke riwayat tanaman'),
-                      icon: const Icon(Icons.bookmark_added_outlined, size: 20),
-                      label: const Text('Simpan ke Riwayat Tanaman'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: p.primary,
-                        foregroundColor: p.onPrimary,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(
-                            AppSpace.radiusTile,
+                  if (widget.diagnosis != null) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.qr_code_2_rounded,
+                            size: 14,
+                            color: p.icon,
                           ),
+                          const SizedBox(width: 6),
+                          Text(
+                            'ID Diagnosa ${widget.diagnosis!.diagnosisId}',
+                            style: AppText.caption(
+                              context,
+                            ).copyWith(fontWeight: FontWeight.w600),
+                          ),
+                        ],
+                      ),
+                    ),
+                    _buildDiagnosisCard(),
+                    const SizedBox(height: AppSpace.gapMd),
+                    _buildSeverityCard(),
+                  ],
+                  if (!_hasAnyContent)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 48),
+                      child: CapseeCard(
+                        padding: const EdgeInsets.all(AppSpace.tile),
+                        child: Column(
+                          children: [
+                            Icon(
+                              Icons.medical_services_outlined,
+                              size: 36,
+                              color: p.icon,
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              'Belum ada data rekomendasi',
+                              style: AppText.subtitle(context),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Data penanganan akan muncul di sini setelah '
+                              'hasil scan diproses.',
+                              textAlign: TextAlign.center,
+                              style: AppText.bodySm(
+                                context,
+                                color: p.subtitle,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                  ),
+                  _buildDescriptionSection(),
+                  if (_hasTreatmentContent) ...[
+                    const SizedBox(height: 22),
+                    _buildTreatmentSection(tabs, selected),
+                  ],
+                  if (widget.actionSteps.isNotEmpty) ...[
+                    const SizedBox(height: 22),
+                    _buildActionStepsSection(),
+                  ],
                 ],
               ),
             ),
@@ -134,6 +163,17 @@ class _TreatmentRecommendationScreenState
       ),
     );
   }
+
+  bool get _hasTreatmentContent =>
+      widget.treatments.isNotEmpty ||
+      (widget.treatmentText ?? '').trim().isNotEmpty;
+
+  bool get _hasAnyContent =>
+      widget.diagnosis != null ||
+      _hasTreatmentContent ||
+      widget.descriptionPoints.isNotEmpty ||
+      (widget.descriptionText ?? '').trim().isNotEmpty ||
+      widget.actionSteps.isNotEmpty;
 
   // ---------------------------------------------------------------
   // App bar
@@ -151,14 +191,13 @@ class _TreatmentRecommendationScreenState
             DashboardHeaderAction(
               tooltip: 'Bagikan rekomendasi',
               icon: Icons.ios_share_rounded,
-              onPressed: () => _showTodo('Bagikan rekomendasi belum dibuat'),
-              backgroundColor: p.surfaceAlt,
-              foregroundColor: p.accent,
-            ),
-            DashboardHeaderAction(
-              tooltip: 'Simpan rekomendasi',
-              icon: Icons.bookmark_border_rounded,
-              onPressed: () => _showTodo('Simpan cepat belum dibuat'),
+              onPressed: () {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Bagikan rekomendasi belum dibuat'),
+                  ),
+                );
+              },
               backgroundColor: p.surfaceAlt,
               foregroundColor: p.accent,
             ),
@@ -173,7 +212,7 @@ class _TreatmentRecommendationScreenState
   // ---------------------------------------------------------------
   Widget _buildDiagnosisCard() {
     final p = context.palette;
-    final d = widget.diagnosis;
+    final d = widget.diagnosis!;
     return CapseeCard(
       padding: const EdgeInsets.all(14),
       child: Row(
@@ -211,14 +250,16 @@ class _TreatmentRecommendationScreenState
                 ),
                 const SizedBox(height: 4),
                 Text(d.diseaseName, style: AppText.title(context)),
-                const SizedBox(height: 2),
-                Text(
-                  d.latinName,
-                  style: AppText.bodySm(
-                    context,
-                    color: p.subtitle,
-                  ).copyWith(fontStyle: FontStyle.italic),
-                ),
+                if (d.latinName.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    d.latinName,
+                    style: AppText.bodySm(
+                      context,
+                      color: p.subtitle,
+                    ).copyWith(fontStyle: FontStyle.italic),
+                  ),
+                ],
                 const SizedBox(height: 6),
                 Text(d.dateTime, style: AppText.caption(context)),
               ],
@@ -230,34 +271,38 @@ class _TreatmentRecommendationScreenState
   }
 
   // ---------------------------------------------------------------
-  // Kartu metrik kecil (keparahan / akurasi)
+  // Kartu tingkat keparahan
   // ---------------------------------------------------------------
-  Widget _buildMetricCard({
-    required IconData icon,
-    required Color iconColor,
-    required Color iconBg,
-    required String label,
-    required String value,
-    required double progress,
-    required Color progressColor,
-  }) {
+  Widget _buildSeverityCard() {
     final p = context.palette;
+    final d = widget.diagnosis!;
     return CapseeCard(
       padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(color: iconBg, shape: BoxShape.circle),
-            child: Icon(icon, size: 16, color: iconColor),
+          Row(
+            children: [
+              Container(
+                width: 32,
+                height: 32,
+                decoration: const BoxDecoration(
+                  color: Color(0xFFFEF3C7),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.warning_amber_rounded,
+                  size: 16,
+                  color: Color(0xFFB45309),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Text('Tingkat Keparahan', style: AppText.caption(context)),
+            ],
           ),
           const SizedBox(height: 10),
-          Text(label, style: AppText.caption(context)),
-          const SizedBox(height: 3),
           Text(
-            value,
+            d.severityLabel,
             style: AppText.subtitle(
               context,
               color: p.title,
@@ -267,10 +312,10 @@ class _TreatmentRecommendationScreenState
           ClipRRect(
             borderRadius: BorderRadius.circular(AppSpace.radiusPill),
             child: LinearProgressIndicator(
-              value: progress.clamp(0, 1),
+              value: d.severityProgress.clamp(0, 1),
               minHeight: 6,
               backgroundColor: p.surfaceAlt,
-              valueColor: AlwaysStoppedAnimation(progressColor),
+              valueColor: const AlwaysStoppedAnimation(Color(0xFFB45309)),
             ),
           ),
         ],
@@ -279,87 +324,300 @@ class _TreatmentRecommendationScreenState
   }
 
   // ---------------------------------------------------------------
-  // Seksi "Rekomendasi Penanganan (Database)"
+  // Seksi "Ciri-Ciri Gejala" (tabel `deskripsi`)
   // ---------------------------------------------------------------
-  Widget _buildDatabaseTreatmentSection(AppPalette p) {
+  Widget _buildDescriptionSection() {
+    final p = context.palette;
+    final points = [...widget.descriptionPoints]
+      ..sort((a, b) => a.urutan.compareTo(b.urutan));
+    final fallback = (widget.descriptionText ?? '').trim();
+
+    if (points.isEmpty && fallback.isEmpty) return const SizedBox.shrink();
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (widget.diagnosis != null) const SizedBox(height: 22),
         const SectionHeader(
-          icon: Icons.medical_services_outlined,
-          title: 'Rekomendasi Penanganan',
+          icon: Icons.description_outlined,
+          title: 'Ciri-Ciri Gejala',
           trailing: StatusBadge(label: 'Database', kind: BadgeKind.success),
         ),
         const SizedBox(height: 12),
-        CapseeCard(
-          padding: const EdgeInsets.all(AppSpace.tile),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                widget.diagnosis.diseaseName,
-                style: AppText.subtitle(context, color: p.error),
-              ),
-              if (widget.diagnosis.latinName.isNotEmpty) ...[
-                const SizedBox(height: 2),
-                Text(
-                  widget.diagnosis.latinName,
-                  style: AppText.caption(
-                    context,
-                  ).copyWith(fontStyle: FontStyle.italic, color: p.subtitle),
-                ),
+        if (points.isNotEmpty)
+          CapseeCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                for (var i = 0; i < points.length; i++) ...[
+                  _buildPointTile(
+                    number: i + 1,
+                    title: points[i].judul,
+                    body: points[i].isi,
+                  ),
+                  if (i != points.length - 1)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: Divider(height: 1, color: p.border),
+                    ),
+                ],
               ],
-              const SizedBox(height: AppSpace.gapMd),
-              Text(widget.treatmentText!, style: AppText.body(context)),
-              if (widget.descriptionText != null &&
-                  widget.descriptionText!.trim().isNotEmpty) ...[
-                const Divider(height: 24),
-                Text(
-                  'Ciri-Ciri Gejala:',
-                  style: AppText.caption(
-                    context,
-                  ).copyWith(fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  widget.descriptionText!,
-                  style: AppText.bodySm(context).copyWith(color: p.subtitle),
-                ),
-              ],
-            ],
+            ),
+          )
+        else
+          CapseeCard(
+            padding: const EdgeInsets.all(AppSpace.tile),
+            child: Text(fallback, style: AppText.body(context)),
           ),
-        ),
       ],
     );
   }
 
   // ---------------------------------------------------------------
-  // Seksi "Langkah Tindakan Segera"
+  // Seksi "Rekomendasi Penanganan" (tabel `penanganan`)
   // ---------------------------------------------------------------
-  Widget _buildImmediateActionSection() {
+  Widget _buildTreatmentSection(List<String> tabs, int selected) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionHeader(
+          icon: Icons.medical_services_outlined,
+          title: 'Rekomendasi Penanganan',
+          subtitle: '${widget.treatments.length} langkah dari database',
+          trailing: const StatusBadge(label: 'Database', kind: BadgeKind.success),
+        ),
+        const SizedBox(height: 12),
+        if (widget.treatments.isNotEmpty) ...[
+          if (tabs.length > 1) ...[
+            _buildJenisTabs(tabs, selected),
+            const SizedBox(height: 12),
+          ],
+          _buildPointListCard(_pointsFor(tabs[selected])),
+        ] else
+          CapseeCard(
+            padding: const EdgeInsets.all(AppSpace.tile),
+            child: Text(
+              (widget.treatmentText ?? '').trim(),
+              style: AppText.body(context),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// Tab pilihan jenis penanganan (Budidaya / Mekanis / Hayati / ...).
+  Widget _buildJenisTabs(List<String> tabs, int selected) {
     final p = context.palette;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (var i = 0; i < tabs.length; i++)
+          GestureDetector(
+            onTap: () => setState(() => _selectedJenis = i),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: selected == i ? p.primary : p.surface,
+                borderRadius: BorderRadius.circular(AppSpace.radiusPill),
+                border: Border.all(
+                  color: selected == i ? p.primary : p.border,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    treatmentJenisIcon(tabs[i]),
+                    size: 15,
+                    color: selected == i ? p.onPrimary : p.accent,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '${treatmentJenisLabel(tabs[i])} '
+                    '(${_pointsFor(tabs[i]).length})',
+                    style: AppText.caption(
+                      context,
+                      color: selected == i ? p.onPrimary : p.title,
+                    ).copyWith(fontWeight: FontWeight.w700),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// Daftar poin penanganan untuk satu jenis.
+  Widget _buildPointListCard(List<TreatmentPoint> points) {
+    final p = context.palette;
+    if (points.isEmpty) {
+      return CapseeCard(
+        padding: const EdgeInsets.all(AppSpace.tile),
+        child: Text(
+          'Belum ada langkah penanganan untuk kategori ini.',
+          style: AppText.bodySm(context, color: p.subtitle),
+        ),
+      );
+    }
+    return CapseeCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: [
+          for (var i = 0; i < points.length; i++) ...[
+            _buildTreatmentPointTile(points[i], i + 1),
+            if (i != points.length - 1)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Divider(height: 1, color: p.border),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTreatmentPointTile(TreatmentPoint point, int number) {
+    final p = context.palette;
+    final title = point.judul.isNotEmpty ? point.judul : point.namaProduk;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _numberBadge(number),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: AppText.body(
+                          context,
+                          color: p.title,
+                        ).copyWith(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                    if (point.direkomendasikan) ...[
+                      const SizedBox(width: 8),
+                      const StatusBadge(
+                        label: 'Utama',
+                        kind: BadgeKind.success,
+                      ),
+                    ],
+                  ],
+                ),
+                if (point.isi.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(point.isi, style: AppText.bodySm(context)),
+                ],
+                if (point.hasMeta) ...[
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      if (point.dosis.isNotEmpty)
+                        _metaChip(Icons.science_outlined, 'Dosis', point.dosis),
+                      if (point.waktuAplikasi.isNotEmpty)
+                        _metaChip(
+                          Icons.schedule_rounded,
+                          'Waktu',
+                          point.waktuAplikasi,
+                        ),
+                      if (point.frekuensi.isNotEmpty)
+                        _metaChip(
+                          Icons.repeat_rounded,
+                          'Frekuensi',
+                          point.frekuensi,
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _metaChip(IconData icon, String label, String value) {
+    final p = context.palette;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      decoration: BoxDecoration(
+        color: p.surfaceAlt,
+        borderRadius: BorderRadius.circular(AppSpace.radiusPill),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: p.accent),
+          const SizedBox(width: 4),
+          Text(
+            '$label: $value',
+            style: AppText.micro(context, color: p.title),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _numberBadge(int number) {
+    final p = context.palette;
+    return Container(
+      width: 30,
+      height: 30,
+      decoration: BoxDecoration(
+        color: p.accentSoft,
+        shape: BoxShape.circle,
+      ),
+      child: Center(
+        child: Text(
+          '$number',
+          style: AppText.caption(
+            context,
+            color: p.onAccentSoft,
+          ).copyWith(fontWeight: FontWeight.w800),
+        ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------
+  // Seksi "Langkah Tindakan" (tabel `langkah_tindakan`)
+  // ---------------------------------------------------------------
+  Widget _buildActionStepsSection() {
+    final p = context.palette;
+    final steps = [...widget.actionSteps]
+      ..sort((a, b) => a.urutan.compareTo(b.urutan));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SectionHeader(
           icon: Icons.flag_rounded,
-          title: 'Langkah Tindakan Segera',
-          trailing: StatusBadge(label: 'Hari Ini', kind: BadgeKind.success),
+          title: 'Langkah Tindakan',
         ),
         const SizedBox(height: 8),
-        Text(
-          'Lakukan isolasi mekanis dalam 24 jam pertama agar spora tidak '
-          'terbawa percikan air atau angin ke bibit sehat di sekitarnya.',
-          style: AppText.body(context),
-        ),
-        const SizedBox(height: 14),
         CapseeCard(
           padding: EdgeInsets.zero,
           child: Column(
             children: [
-              for (var i = 0; i < sampleActionSteps.length; i++) ...[
-                _buildActionStepTile(sampleActionSteps[i]),
-                if (i != sampleActionSteps.length - 1)
+              for (var i = 0; i < steps.length; i++) ...[
+                _buildPointTile(
+                  number: i + 1,
+                  title: steps[i].judul,
+                  body: steps[i].isi,
+                ),
+                if (i != steps.length - 1)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     child: Divider(height: 1, color: p.border),
@@ -372,282 +630,36 @@ class _TreatmentRecommendationScreenState
     );
   }
 
-  Widget _buildActionStepTile(ActionStep step) {
+  /// Tile bernomor generik (dipakai seksi gejala & langkah tindakan).
+  Widget _buildPointTile({
+    required int number,
+    required String title,
+    required String body,
+  }) {
     final p = context.palette;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: p.accentSoft,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(step.icon, size: 17, color: p.onAccentSoft),
-          ),
+          _numberBadge(number),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  step.title,
-                  style: AppText.body(
-                    context,
-                    color: p.title,
-                  ).copyWith(fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 4),
-                Text(step.description, style: AppText.bodySm(context)),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ---------------------------------------------------------------
-  // Seksi "Opsi Solusi Penanganan"
-  // ---------------------------------------------------------------
-  Widget _buildTreatmentOptionSection(TreatmentOption option) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SectionHeader(
-          icon: Icons.medical_services_outlined,
-          title: 'Opsi Solusi Penanganan',
-          trailing: StatusBadge(label: 'Terverifikasi', kind: BadgeKind.info),
-        ),
-        const SizedBox(height: 12),
-        _buildOptionTabs(),
-        const SizedBox(height: 12),
-        _buildOptionDetailCard(option),
-      ],
-    );
-  }
-
-  // Tab pilihan Organik / Kimia
-  Widget _buildOptionTabs() {
-    final p = context.palette;
-    return Row(
-      children: [
-        for (var i = 0; i < sampleTreatmentOptions.length; i++) ...[
-          if (i != 0) const SizedBox(width: 10),
-          Expanded(
-            child: GestureDetector(
-              onTap: () => setState(() => _selectedOption = i),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 150),
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                decoration: BoxDecoration(
-                  color: _selectedOption == i ? p.primary : p.surface,
-                  borderRadius: BorderRadius.circular(AppSpace.radiusTile),
-                  border: Border.all(
-                    color: _selectedOption == i ? p.primary : p.border,
+                if (title.isNotEmpty)
+                  Text(
+                    title,
+                    style: AppText.body(
+                      context,
+                      color: p.title,
+                    ).copyWith(fontWeight: FontWeight.w800),
                   ),
-                ),
-                child: Column(
-                  children: [
-                    Text(
-                      sampleTreatmentOptions[i].tabLabel,
-                      style: AppText.subtitle(
-                        context,
-                        color: _selectedOption == i ? p.onPrimary : p.title,
-                      ),
-                    ),
-                    if (sampleTreatmentOptions[i].recommended) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        '(Direkomendasikan)',
-                        style: AppText.micro(
-                          context,
-                          color: _selectedOption == i
-                              ? p.onPrimary.withValues(alpha: 0.7)
-                              : p.subtitle,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
-  // Kartu detail opsi terpilih
-  Widget _buildOptionDetailCard(TreatmentOption option) {
-    final p = context.palette;
-    return CapseeCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Text(
-                  option.title,
-                  style: AppText.subtitle(
-                    context,
-                    color: p.title,
-                  ).copyWith(fontSize: 15, fontWeight: FontWeight.w800),
-                ),
-              ),
-              const SizedBox(width: 8),
-              StatusBadge(label: option.badge, kind: _badgeKindFor(option)),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(option.description, style: AppText.body(context)),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: _buildOptionStat(
-                  Icons.science_outlined,
-                  'Dosis',
-                  option.dosis,
-                ),
-              ),
-              _buildOptionDivider(),
-              Expanded(
-                child: _buildOptionStat(
-                  Icons.schedule_rounded,
-                  'Waktu Aplikasi',
-                  option.waktuAplikasi,
-                ),
-              ),
-              _buildOptionDivider(),
-              Expanded(
-                child: _buildOptionStat(
-                  Icons.repeat_rounded,
-                  'Frekuensi',
-                  option.frekuensi,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(AppSpace.tile),
-            decoration: BoxDecoration(
-              color: p.surfaceAlt,
-              borderRadius: BorderRadius.circular(AppSpace.radiusTile),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.water_drop_outlined, size: 16, color: p.icon),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    option.applicationNote,
-                    style: AppText.bodySm(context, color: p.title),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildOptionStat(IconData icon, String label, String value) {
-    final p = context.palette;
-    return Column(
-      children: [
-        Icon(icon, size: 16, color: p.accent),
-        const SizedBox(height: 6),
-        Text(
-          label,
-          textAlign: TextAlign.center,
-          style: AppText.micro(context, color: p.subtitle),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          textAlign: TextAlign.center,
-          style: AppText.caption(
-            context,
-            color: p.title,
-          ).copyWith(fontWeight: FontWeight.w800, fontSize: 12),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildOptionDivider() {
-    final p = context.palette;
-    return Container(
-      width: 1,
-      height: 44,
-      color: p.border,
-      margin: const EdgeInsets.symmetric(horizontal: 6),
-    );
-  }
-
-  // ---------------------------------------------------------------
-  // Seksi "Pencegahan Jangka Panjang"
-  // ---------------------------------------------------------------
-  Widget _buildPreventionSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SectionHeader(
-          icon: Icons.shield_outlined,
-          title: 'Pencegahan Jangka Panjang',
-        ),
-        const SizedBox(height: 12),
-        for (final tip in samplePreventionTips) ...[
-          _buildPreventionCard(tip),
-          const SizedBox(height: 10),
-        ],
-      ],
-    );
-  }
-
-  Widget _buildPreventionCard(PreventionTip tip) {
-    final p = context.palette;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final infoBg = isDark ? const Color(0xFF0F2A3A) : AppColors.infoSoft;
-    final infoFg = isDark ? const Color(0xFF7DD3FC) : AppColors.info;
-    return CapseeCard(
-      padding: const EdgeInsets.all(14),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: infoBg,
-              borderRadius: BorderRadius.circular(AppSpace.radiusTile),
-            ),
-            child: Icon(tip.icon, size: 18, color: infoFg),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  tip.title,
-                  style: AppText.body(
-                    context,
-                    color: p.title,
-                  ).copyWith(fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 4),
-                Text(tip.description, style: AppText.bodySm(context)),
+                if (body.isNotEmpty) ...[
+                  if (title.isNotEmpty) const SizedBox(height: 4),
+                  Text(body, style: AppText.bodySm(context)),
+                ],
               ],
             ),
           ),
