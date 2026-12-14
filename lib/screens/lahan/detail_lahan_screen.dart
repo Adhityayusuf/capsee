@@ -241,7 +241,6 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
     'Diagnosa Scan',
     'Penyiraman',
     'Pemupukan',
-    'Peringatan',
     'Kegiatan Lain',
   ];
 
@@ -260,13 +259,13 @@ class _LandDetailScreenState extends State<LandDetailScreen> {
         return _activityLogs
             .where((l) => l.category == ActivityCategory.fertilizer)
             .toList();
-      case 'Peringatan':
-        return _activityLogs
-            .where((l) => l.category == ActivityCategory.alert)
-            .toList();
       case 'Kegiatan Lain':
         return _activityLogs
-            .where((l) => l.category == ActivityCategory.other)
+            .where(
+              (l) =>
+                  l.category == ActivityCategory.other ||
+                  l.category == ActivityCategory.alert,
+            )
             .toList();
       default:
         return _activityLogs;

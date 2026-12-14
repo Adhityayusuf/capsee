@@ -198,9 +198,6 @@ class _BantuanFaqScreenState extends State<BantuanFaqScreen> {
                     )
                   : item;
             }),
-
-          const SizedBox(height: AppSpace.gapXl),
-          _buildContactSection(),
         ],
       ),
     );
@@ -236,114 +233,6 @@ class _BantuanFaqScreenState extends State<BantuanFaqScreen> {
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildContactSection() {
-    final p = context.palette;
-    return CapseeCard(
-      child: Column(
-        children: [
-          SectionHeader(
-            icon: Icons.forum,
-            title: 'Masih membutuhkan bantuan?',
-            subtitle: 'Tim ahli agronomis kami siap mendampingi lahan Anda.',
-          ),
-          const SizedBox(height: AppSpace.page),
-
-          _buildContactCard(
-            icon: Icons.mail,
-            iconColor: p.accent,
-            title: 'Email Dukungan Teknis',
-            subtitle: 'bantuan@capsee.id',
-          ),
-          const SizedBox(height: AppSpace.page),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: ElevatedButton.icon(
-              onPressed: () {},
-              icon: Icon(Icons.send, size: 20, color: p.onPrimary),
-              label: Text(
-                'Hubungi Tim Ahli Agronomis',
-                style: AppText.subtitle(context, color: p.onPrimary),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: p.primary,
-                foregroundColor: p.onPrimary,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppSpace.radiusTile),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpace.gapSm),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              style: TextButton.styleFrom(
-                backgroundColor: p.surfaceAlt,
-                foregroundColor: p.title,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppSpace.radiusTile),
-                ),
-              ),
-              child: Text(
-                'Kembali ke Akun & Bantuan',
-                style: AppText.subtitle(context),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildContactCard({
-    required IconData icon,
-    required Color iconColor,
-    required String title,
-    required String subtitle,
-  }) {
-    final p = context.palette;
-    return Container(
-      padding: const EdgeInsets.all(AppSpace.radiusTile),
-      decoration: BoxDecoration(
-        color: p.surfaceAlt,
-        borderRadius: BorderRadius.circular(AppSpace.radiusTile),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              color: iconColor.withValues(alpha: 0.1),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, color: iconColor, size: 18),
-          ),
-          const SizedBox(width: AppSpace.gapMd),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: AppText.subtitle(context),
-                ),
-                Text(
-                  subtitle,
-                  style: AppText.bodySm(context),
-                ),
-              ],
-            ),
-          ),
-          Icon(Icons.chevron_right, color: p.icon, size: 20),
-        ],
       ),
     );
   }

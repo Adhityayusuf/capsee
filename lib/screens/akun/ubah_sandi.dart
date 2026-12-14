@@ -1,7 +1,6 @@
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 
-import '../../core/app_colors.dart';
 import '../../core/app_text.dart';
 import '../../core/app_theme.dart';
 import '../../services/services.dart';
@@ -28,9 +27,7 @@ class _UbahKataSandiScreenState extends State<UbahKataSandiScreen> {
   bool _obscureConfirm = true;
   bool _isSaving = false;
 
-  // Password Strength State
-  String _pwdStrengthText = 'Lemah';
-  int _strengthLevel = 0; // 0: Lemah, 1: Sedang, 2: Kuat, 3: Sangat Kuat
+  // Password Rules State
   bool _hasMinLength = false;
   bool _hasMixedCase = false;
   bool _hasSymbolOrNumber = false;
@@ -54,28 +51,9 @@ class _UbahKataSandiScreenState extends State<UbahKataSandiScreen> {
 
     setState(() {
       _hasMinLength = pwd.length >= 8;
-      _hasMixedCase = pwd.contains(RegExp(r'[A-Z]')) && pwd.contains(RegExp(r'[a-z]'));
+      _hasMixedCase =
+          pwd.contains(RegExp(r'[A-Z]')) && pwd.contains(RegExp(r'[a-z]'));
       _hasSymbolOrNumber = pwd.contains(RegExp(r'[0-9!@#$%^&*(),.?":{}|<>]'));
-
-      int score = 0;
-      if (pwd.length >= 6) score++;
-      if (_hasMinLength) score++;
-      if (_hasMixedCase) score++;
-      if (_hasSymbolOrNumber) score++;
-
-      if (score >= 4) {
-        _strengthLevel = 3;
-        _pwdStrengthText = 'Sangat Kuat';
-      } else if (score >= 3) {
-        _strengthLevel = 2;
-        _pwdStrengthText = 'Kuat';
-      } else if (score >= 2) {
-        _strengthLevel = 1;
-        _pwdStrengthText = 'Sedang';
-      } else {
-        _strengthLevel = 0;
-        _pwdStrengthText = 'Lemah';
-      }
     });
   }
 
@@ -106,14 +84,6 @@ class _UbahKataSandiScreenState extends State<UbahKataSandiScreen> {
                 IconButton(
                   icon: Icon(Icons.close, color: p.title),
                   onPressed: () => Navigator.pop(context),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(right: 16.0),
-                  child: CircleAvatar(
-                    radius: 16,
-                    backgroundColor: p.primary,
-                    child: Icon(Icons.person, color: p.onPrimary, size: 18),
-                  ),
                 ),
               ],
             ),
@@ -217,45 +187,6 @@ class _UbahKataSandiScreenState extends State<UbahKataSandiScreen> {
                   prefixIcon: Icons.vpn_key_outlined,
                   isObscure: _obscureNew,
                   onToggleObscure: () => setState(() => _obscureNew = !_obscureNew),
-                ),
-                const SizedBox(height: 12),
-
-                // Password Strength Meter
-                CapseeCard(
-                  child: Column(
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'Kekuatan Kata Sandi',
-                            style: AppText.caption(context),
-                          ),
-                          Text(
-                            _pwdStrengthText,
-                            style: AppText.caption(context).copyWith(
-                              fontWeight: FontWeight.bold,
-                              color: _strengthLevel >= 2
-                                  ? p.accent
-                                  : AppColors.warning,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          _buildStrengthBar(1),
-                          const SizedBox(width: 4),
-                          _buildStrengthBar(2),
-                          const SizedBox(width: 4),
-                          _buildStrengthBar(3),
-                          const SizedBox(width: 4),
-                          _buildStrengthBar(4), // Or just 3 bars based on the image
-                        ],
-                      ),
-                    ],
-                  ),
                 ),
                 const SizedBox(height: 12),
 
@@ -476,28 +407,6 @@ class _UbahKataSandiScreenState extends State<UbahKataSandiScreen> {
           ),
           border: InputBorder.none,
           contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildStrengthBar(int index) {
-    final p = context.palette;
-    Color barColor;
-    if (index <= _strengthLevel) {
-       // Green if filled
-       barColor = p.primary;
-    } else {
-       // Light grey/blue if unfilled
-       barColor = p.border;
-    }
-
-    return Expanded(
-      child: Container(
-        height: 6,
-        decoration: BoxDecoration(
-          color: barColor,
-          borderRadius: BorderRadius.circular(4),
         ),
       ),
     );

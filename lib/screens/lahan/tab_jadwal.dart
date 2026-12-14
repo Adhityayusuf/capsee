@@ -411,8 +411,6 @@ class _TabJadwalState extends State<TabJadwal> with WidgetsBindingObserver {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _plotInfo(),
-          const SizedBox(height: 12),
           _jadwalCuacaSection(),
           const SizedBox(height: 16),
           Showcase(
@@ -1566,39 +1564,8 @@ class _TabJadwalState extends State<TabJadwal> with WidgetsBindingObserver {
   }
 
   // ─────────────────────────────────────────────────────────────
-  // Bagian atas & bawah halaman
+  // Bagian bawah halaman
   // ─────────────────────────────────────────────────────────────
-
-  Widget _plotInfo() {
-    return CapseeCard(
-      padding: const EdgeInsets.all(AppSpace.tile),
-      child: Row(
-        children: [
-          _iconBox(Icons.local_florist, context.palette.accentSoft),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Petak Rawit Blok A • Umur 3 Bln',
-                  style: AppText.bodySm(
-                    context,
-                    color: context.palette.title,
-                  ).copyWith(fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Fase Berbuah Aktif (Generatif II)',
-                  style: AppText.bodySm(context),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 
   Widget _actions() {
     final p = context.palette;
@@ -1652,18 +1619,6 @@ class _TabJadwalState extends State<TabJadwal> with WidgetsBindingObserver {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _iconBox(IconData icon, Color background, {Color? iconColor}) {
-    return Container(
-      width: 36,
-      height: 36,
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(AppSpace.radiusTile),
-      ),
-      child: Icon(icon, color: iconColor ?? context.palette.primary, size: 21),
     );
   }
 }

@@ -20,14 +20,11 @@ import 'treatment_recommendation_screen.dart';
 /// - Peringatan saat tidak ada deteksi.
 /// - Daftar deteksi berdasarkan kelas sehat atau penyakit.
 /// - Deskripsi penyakit dari database & tombol rekomendasi penanganan.
-/// - Jumlah deteksi per kelas & informasi model.
+/// - Jumlah deteksi per kelas.
 class YoloScanResultView extends StatelessWidget {
   final String screenTitle;
   final String plantPartLabel;
   final String diagnosisPlantName;
-  final String modelDisplayName;
-  final List<String> availableLabels;
-  final int inputSize;
   final double confidenceThreshold;
 
   final Uint8List imageBytes;
@@ -42,9 +39,6 @@ class YoloScanResultView extends StatelessWidget {
     required this.screenTitle,
     required this.plantPartLabel,
     required this.diagnosisPlantName,
-    required this.modelDisplayName,
-    required this.availableLabels,
-    required this.inputSize,
     required this.confidenceThreshold,
     required this.imageBytes,
     required this.result,
@@ -111,8 +105,6 @@ class YoloScanResultView extends StatelessWidget {
             const SizedBox(height: AppSpace.gapMd),
             _buildCountByClassCard(context, p),
           ],
-          const SizedBox(height: AppSpace.gapMd),
-          _buildInfoCard(context, p),
           const SizedBox(height: AppSpace.gapLg),
           _buildActions(context, p),
         ],
@@ -412,7 +404,7 @@ class YoloScanResultView extends StatelessWidget {
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            'Memuat data penyakit $cls dari database...',
+                            'Memuat data penyakit $cls...',
                             style: AppText.caption(context),
                           ),
                         ),
@@ -475,7 +467,7 @@ class YoloScanResultView extends StatelessWidget {
                     if (deskripsi.isNotEmpty) ...[
                       const SizedBox(height: AppSpace.gapMd),
                       Text(
-                        'Ciri-Ciri Gejala (Database):',
+                        'Ciri-Ciri Gejala:',
                         style: AppText.caption(
                           context,
                         ).copyWith(fontWeight: FontWeight.w700),
@@ -539,54 +531,6 @@ class YoloScanResultView extends StatelessWidget {
           const SizedBox(height: AppSpace.gapSm),
         ],
       ],
-    );
-  }
-
-  // ── Informasi model ───────────────────────────────────────────────────────
-
-  Widget _buildInfoCard(BuildContext context, AppPalette p) {
-    return CapseeCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SectionHeader(
-            icon: Icons.info_outline_rounded,
-            title: 'Informasi Model',
-          ),
-          const SizedBox(height: AppSpace.gapMd),
-          _infoRow(context, p, 'Model', modelDisplayName),
-          _infoRow(
-            context,
-            p,
-            'Kelas tersedia',
-            availableLabels.length.toString(),
-          ),
-          _infoRow(context, p, 'Semua kelas', availableLabels.join(', ')),
-          _infoRow(context, p, 'Input', '$inputSize × $inputSize piksel'),
-          _infoRow(context, p, 'Inferensi', 'On-device (offline)'),
-        ],
-      ),
-    );
-  }
-
-  Widget _infoRow(
-    BuildContext context,
-    AppPalette p,
-    String label,
-    String value,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 110,
-            child: Text(label, style: AppText.caption(context)),
-          ),
-          Expanded(child: Text(value, style: AppText.bodySm(context))),
-        ],
-      ),
     );
   }
 

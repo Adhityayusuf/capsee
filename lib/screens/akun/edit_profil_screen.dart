@@ -317,14 +317,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   icon: Icon(Icons.close, color: p.title),
                   onPressed: () => Navigator.maybePop(context),
                 ),
-                Padding(
-                  padding: const EdgeInsets.only(right: 16.0),
-                  child: CircleAvatar(
-                    radius: 16,
-                    backgroundColor: p.primary,
-                    child: Icon(Icons.person, color: p.onPrimary, size: 18),
-                  ),
-                ),
               ],
             ),
           ),

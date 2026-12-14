@@ -4,8 +4,10 @@ import '../../core/dashboard_style.dart';
 import '../../core/app_text.dart';
 import '../../core/app_theme.dart';
 import '../../core/date_time_utils.dart';
+import '../../models/treatment_recommendation.dart';
 import '../../services/services.dart';
 import '../../widgets/dashboard_header.dart';
+import '../../widgets/treatment_section.dart';
 import '../../widgets/ui_kit.dart';
 
 /// Detail satu hasil scan dari server.
@@ -216,61 +218,9 @@ class _ScanDetailScreenState extends State<ScanDetailScreen> {
         ],
         if (penanganan.isNotEmpty) ...[
           const SizedBox(height: AppSpace.gapMd),
-          SectionHeader(
-            icon: Icons.medical_services_outlined,
-            title: 'Rekomendasi Penanganan',
-            subtitle: '${penanganan.length} langkah',
+          TreatmentRecommendationSection(
+            treatments: penanganan.map(TreatmentPoint.fromJson).toList(),
           ),
-          const SizedBox(height: AppSpace.gapSm),
-          for (final t in penanganan)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpace.gapSm),
-              child: CapseeCard(
-                padding: const EdgeInsets.all(AppSpace.tile),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            (t['judul'] ?? t['nama_produk'] ?? '-')
-                                .toString(),
-                            style: AppText.subtitle(context),
-                          ),
-                        ),
-                        if ((t['jenis'] ?? '').toString().isNotEmpty)
-                          StatusBadge(
-                            label: (t['jenis'] ?? '').toString(),
-                            kind: BadgeKind.info,
-                          ),
-                      ],
-                    ),
-                    if ((t['isi'] ?? t['cara_pakai'] ?? '').toString().isNotEmpty)
-                      Text(
-                        (t['isi'] ?? t['cara_pakai']).toString(),
-                        style: AppText.bodySm(context),
-                      ),
-                    if ((t['dosis'] ?? '').toString().isNotEmpty)
-                      Text(
-                        'Dosis: ${t['dosis']}',
-                        style: AppText.caption(context),
-                      ),
-                    if ((t['waktu_aplikasi'] ?? '').toString().isNotEmpty)
-                      Text(
-                        'Waktu aplikasi: ${t['waktu_aplikasi']}',
-                        style: AppText.caption(context),
-                      ),
-                    if ((t['frekuensi'] ?? '').toString().isNotEmpty)
-                      Text(
-                        'Frekuensi: ${t['frekuensi']}',
-                        style: AppText.caption(context),
-                      ),
-                  ],
-                ),
-              ),
-            ),
         ],
         if (langkah.isNotEmpty) ...[
           const SizedBox(height: AppSpace.gapMd),

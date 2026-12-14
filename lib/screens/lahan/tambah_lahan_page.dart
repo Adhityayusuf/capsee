@@ -5,6 +5,7 @@ import 'package:showcaseview/showcaseview.dart';
 
 import '../../core/app_text.dart';
 import '../../core/app_theme.dart';
+import '../../core/image_orientation.dart';
 import '../../models/land_data.dart';
 import '../../services/services.dart';
 import '../../widgets/popup_notifikasi.dart';
@@ -372,7 +373,8 @@ class _TambahLahanPageState extends State<TambahLahanPage> {
         imageQuality: 85,
       );
       if (photo == null) return;
-      final bytes = await photo.readAsBytes();
+      final rawBytes = await photo.readAsBytes();
+      final bytes = await normalizeImageOrientation(rawBytes);
       if (!mounted) return;
       setState(() {
         _selectedPhoto = photo;

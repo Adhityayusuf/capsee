@@ -103,7 +103,6 @@ class _DashboardScreenState extends State<DashboardScreen>
   final GlobalKey _weatherTourKey = GlobalKey();
   final GlobalKey _addLandTourKey = GlobalKey();
   final GlobalKey _notificationTourKey = GlobalKey();
-  final GlobalKey _accountTourKey = GlobalKey();
   final GlobalKey _bottomNavTourKey = GlobalKey();
   bool _dashboardTourScheduled = false;
   bool _notifPopupScheduled = false;
@@ -418,7 +417,6 @@ class _DashboardScreenState extends State<DashboardScreen>
         _weatherTourKey,
         _addLandTourKey,
         _notificationTourKey,
-        _accountTourKey,
         _bottomNavTourKey,
       ],
     );
@@ -610,19 +608,6 @@ class _DashboardScreenState extends State<DashboardScreen>
           ),
         ),
         _themeToggle(),
-        Showcase(
-          key: _accountTourKey,
-          title: 'Akun dan pengaturan',
-          description:
-              'Buka halaman ini untuk mengelola profil, bantuan, dan pengaturan aplikasi.',
-          child: DashboardHeaderAction(
-            tooltip: 'Buka akun dan pengaturan',
-            icon: Icons.settings_rounded,
-            onPressed: () => setState(() => _tab = 4),
-            backgroundColor: p.surfaceAlt,
-            foregroundColor: p.accent,
-          ),
-        ),
       ],
     );
   }
